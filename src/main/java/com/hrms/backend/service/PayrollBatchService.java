@@ -8,8 +8,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class PayrollBatchService {
@@ -25,9 +28,14 @@ public class PayrollBatchService {
     }
 
     public PayrollBatch getBatchByMonth(String payrollMonth) {
-        return payrollBatchRepository.findByPayrollMonth(payrollMonth)
+        return payrollBatchRepository.findTopByPayrollMonthOrderByVersionDesc(payrollMonth)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "No payroll batch found for month: " + payrollMonth));
+    }
+
+    // Task N-23: Fetch full version history for a month
+    public List<PayrollBatch> getBatchVersions(String payrollMonth) {
+        return payrollBatchRepository.findByPayrollMonthOrderByVersionDesc(payrollMonth);
     }
 
     public boolean isMonthLocked(String payrollMonth) {
@@ -35,7 +43,7 @@ public class PayrollBatchService {
                 && payrollBatchRepository.existsByPayrollMonthAndStatus(payrollMonth, BatchStatus.LOCKED);
     }
 
-    // Reusable N-19 guard (Varma's BulkPayrollProcessor can also call this directly)
+    // Reusable N-19 guard
     public void assertMonthNotLocked(String payrollMonth) {
         if (isMonthLocked(payrollMonth)) {
             throw new ResponseStatusException(
@@ -46,17 +54,41 @@ public class PayrollBatchService {
 
     @Transactional
     public PayrollBatch createBatch(String payrollMonth, String createdBy) {
-        if (payrollMonth == null || !payrollMonth.matches("\\d{4}-(0[1-9]|1[0-2])")) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "payrollMonth must be in YYYY-MM format (e.g., 2026-11)");
-        }
-        if (payrollBatchRepository.findByPayrollMonth(payrollMonth).isPresent()) {
+        validateMonthFormat(payrollMonth);
+        if (payrollBatchRepository.findTopByPayrollMonthOrderByVersionDesc(payrollMonth).isPresent()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Payroll batch already exists for month: " + payrollMonth);
         }
 
+        return saveVersionedBatch(payrollMonth, 1, createdBy);
+    }
+
+    // Task N-23: Creates an immutable new version (v1 -> v2 -> v3) whenever payroll is re-processed
+    @Transactional
+    public PayrollBatch createNextVersionBatch(String payrollMonth, String createdBy) {
+        validateMonthFormat(payrollMonth);
+        assertMonthNotLocked(payrollMonth);
+
+        Optional<PayrollBatch> latest = payrollBatchRepository.findTopByPayrollMonthOrderByVersionDesc(payrollMonth);
+        int nextVersion = latest.map(b -> (b.getVersion() != null ? b.getVersion() : 1) + 1).orElse(1);
+
+        return saveVersionedBatch(payrollMonth, nextVersion, createdBy);
+    }
+
+    private PayrollBatch saveVersionedBatch(String payrollMonth, int version, String createdBy) {
+        YearMonth ym = YearMonth.parse(payrollMonth);
         PayrollBatch batch = new PayrollBatch(payrollMonth, createdBy);
+        batch.setVersion(version);
+        batch.setEffectiveFrom(ym.atDay(1));
+        batch.setEffectiveTo(ym.atEndOfMonth());
         return payrollBatchRepository.save(batch);
+    }
+
+    private void validateMonthFormat(String payrollMonth) {
+        if (payrollMonth == null || !payrollMonth.matches("\\d{4}-(0[1-9]|1[0-2])")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "payrollMonth must be in YYYY-MM format (e.g., 2026-11)");
+        }
     }
 
     @Transactional
@@ -67,14 +99,12 @@ public class PayrollBatchService {
 
         BatchStatus current = batch.getStatus();
 
-        // Once LOCKED, no further changes are allowed (Task N-19)
         if (current == BatchStatus.LOCKED) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "Payroll batch for " + batch.getPayrollMonth() + " is already LOCKED and cannot be modified.");
         }
 
-        // Enforce valid workflow transitions: DRAFT -> PROCESSING -> APPROVED -> LOCKED
         boolean validTransition = switch (current) {
             case DRAFT -> targetStatus == BatchStatus.PROCESSING;
             case PROCESSING -> targetStatus == BatchStatus.APPROVED || targetStatus == BatchStatus.DRAFT;

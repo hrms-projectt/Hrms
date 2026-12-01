@@ -1,13 +1,18 @@
 package com.hrms.backend.controller;
 
+import com.hrms.backend.dto.ReconciliationReportDto;
 import com.hrms.backend.entity.*;
 import com.hrms.backend.repository.*;
-import com.hrms.backend.service.PayrollProcessingService;
+import com.hrms.backend.service.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,20 +26,34 @@ public class PayrollController {
     private final PayrollRepository payrollRepository;
     private final AuditLogRepository auditLogRepository;
     private final PayrollProcessingService payrollService;
+    private final PayrollAuditService payrollAuditService;
+    private final PayrollAuditLogRepository payrollAuditLogRepository;
+    private final PayrollReconciliationService payrollReconciliationService;
+    private final DynamicFormulaEngine dynamicFormulaEngine;
+    private final ArrearsCalculationService arrearsCalculationService;
 
     public PayrollController(SalaryComponentRepository componentRepository,
                              SalaryStructureRepository structureRepository,
                              PayrollRepository payrollRepository,
                              AuditLogRepository auditLogRepository,
-                             PayrollProcessingService payrollService) {
+                             PayrollProcessingService payrollService,
+                             PayrollAuditService payrollAuditService,
+                             PayrollAuditLogRepository payrollAuditLogRepository,
+                             PayrollReconciliationService payrollReconciliationService,
+                             DynamicFormulaEngine dynamicFormulaEngine,
+                             ArrearsCalculationService arrearsCalculationService) {
         this.componentRepository = componentRepository;
         this.structureRepository = structureRepository;
         this.payrollRepository = payrollRepository;
         this.auditLogRepository = auditLogRepository;
         this.payrollService = payrollService;
+        this.payrollAuditService = payrollAuditService;
+        this.payrollAuditLogRepository = payrollAuditLogRepository;
+        this.payrollReconciliationService = payrollReconciliationService;
+        this.dynamicFormulaEngine = dynamicFormulaEngine;
+        this.arrearsCalculationService = arrearsCalculationService;
     }
 
-    // Task N-12 AC 1: POST /api/v1/payroll/components creates a new component
     @PostMapping("/components")
     public ResponseEntity<?> createComponent(@RequestBody SalaryComponent component) {
         if (component.getName() == null || component.getName().trim().isEmpty()) {
@@ -53,7 +72,6 @@ public class PayrollController {
         return ResponseEntity.ok(componentRepository.findAll());
     }
 
-    // Task N-12 AC 2 & 3: POST /api/v1/payroll/structure assigns components & validates sum
     @PostMapping("/structure")
     public ResponseEntity<?> saveSalaryStructure(@RequestBody SalaryStructure structure) {
         if (structure.getDesignation() == null || structure.getDesignation().trim().isEmpty()) {
@@ -83,7 +101,6 @@ public class PayrollController {
         return ResponseEntity.ok(structureRepository.findAll());
     }
 
-    // Task N-15 & S-15: POST /api/v1/payroll/process/{month} triggers batch payroll calculation
     @PostMapping("/process/{month}")
     public ResponseEntity<?> processPayroll(@PathVariable String month) {
         List<Payroll> results = payrollService.processMonthlyPayroll(month);
@@ -94,13 +111,12 @@ public class PayrollController {
         ));
     }
 
-    // Task T-15: Fetch Draft Preview Table for a Month
     @GetMapping("/draft/{month}")
     public ResponseEntity<List<Payroll>> getDraftPayrolls(@PathVariable String month) {
         return ResponseEntity.ok(payrollRepository.findByPayrollMonth(month));
     }
 
-    // Task T-15: Manual Override & Recalculate with Audit Log
+    // Tasks T-15 & N-26: Manual Override with Field-Level Audit Logging (previous_value -> new_value)
     @PutMapping("/{id}/adjust")
     public ResponseEntity<?> manualAdjustment(@PathVariable Long id,
                                               @RequestBody Map<String, Double> adjustments,
@@ -110,8 +126,12 @@ public class PayrollController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Payroll record not found"));
         }
 
-        Double newGross = adjustments.getOrDefault("grossSalary", payroll.getGrossSalary());
-        Double newDeductions = adjustments.getOrDefault("totalDeductions", payroll.getTotalDeductions());
+        Double oldGross = payroll.getGrossSalary();
+        Double oldDeductions = payroll.getTotalDeductions();
+        Double oldNet = payroll.getNetSalary();
+
+        Double newGross = adjustments.getOrDefault("grossSalary", oldGross);
+        Double newDeductions = adjustments.getOrDefault("totalDeductions", oldDeductions);
         double newNet = Math.max(0.0, newGross - newDeductions);
 
         payroll.setGrossSalary(newGross);
@@ -125,6 +145,64 @@ public class PayrollController {
                 "Adjusted Gross=" + newGross + ", Deductions=" + newDeductions + ", Net=" + newNet
         ));
 
+        // Task N-26: Granular previous_value -> new_value audit trail
+        payrollAuditService.logChange(payroll.getId(), null, payroll.getEmployeeId(),
+                payroll.getPayrollMonth(), "grossSalary", oldGross, newGross, actor, "Manual payroll adjustment");
+        payrollAuditService.logChange(payroll.getId(), null, payroll.getEmployeeId(),
+                payroll.getPayrollMonth(), "totalDeductions", oldDeductions, newDeductions, actor, "Manual payroll adjustment");
+        payrollAuditService.logChange(payroll.getId(), null, payroll.getEmployeeId(),
+                payroll.getPayrollMonth(), "netSalary", oldNet, newNet, actor, "Manual payroll adjustment");
+
         return ResponseEntity.ok(updated);
+    }
+
+    // Task N-26: View field-level audit logs for a month
+    @GetMapping("/audit-logs/{month}")
+    public ResponseEntity<List<PayrollAuditLog>> getPayrollAuditLogs(@PathVariable String month) {
+        return ResponseEntity.ok(payrollAuditLogRepository.findByPayrollMonthOrderByChangedAtDesc(month));
+    }
+
+    // Task N-28: Pre-lock reconciliation report (Payroll Gross vs Structure/Attendance Gross)
+    @GetMapping("/reconcile/{month}")
+    public ResponseEntity<ReconciliationReportDto> reconcilePayroll(@PathVariable String month) {
+        return ResponseEntity.ok(payrollReconciliationService.reconcileMonth(month));
+    }
+
+    // Task N-21: Evaluate dynamic salary formula (e.g., "Basic * 0.40")
+    @PostMapping("/evaluate-formula")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<?> evaluateFormula(@RequestBody Map<String, Object> body) {
+        String formula = body.get("formula") != null ? body.get("formula").toString() : null;
+        BigDecimal fixedAmount = body.get("fixedAmount") != null
+                ? new BigDecimal(body.get("fixedAmount").toString())
+                : BigDecimal.ZERO;
+
+        Map<String, BigDecimal> vars = new LinkedHashMap<>();
+        if (body.get("variables") instanceof Map<?, ?> rawVars) {
+            rawVars.forEach((k, v) -> {
+                if (k != null && v != null) {
+                    vars.put(k.toString(), new BigDecimal(v.toString()));
+                }
+            });
+        }
+
+        BigDecimal result = dynamicFormulaEngine.evaluate(formula, fixedAmount, vars);
+        return ResponseEntity.ok(Map.of("formula", formula != null ? formula : "", "result", result));
+    }
+
+    // Task N-22: Calculate mid-month salary revision arrears
+    @PostMapping("/calculate-arrears")
+    public ResponseEntity<?> calculateArrears(@RequestBody Map<String, Object> body) {
+        YearMonth month = YearMonth.parse(body.get("payrollMonth").toString());
+        LocalDate effectiveDate = LocalDate.parse(body.get("revisionEffectiveDate").toString());
+        BigDecimal oldGross = new BigDecimal(body.get("oldMonthlyGross").toString());
+        BigDecimal newGross = new BigDecimal(body.get("newMonthlyGross").toString());
+
+        BigDecimal arrears = arrearsCalculationService.calculateMidMonthArrears(month, effectiveDate, oldGross, newGross);
+        return ResponseEntity.ok(Map.of(
+                "payrollMonth", month.toString(),
+                "revisionEffectiveDate", effectiveDate.toString(),
+                "arrearsAmount", arrears
+        ));
     }
 }

@@ -1,10 +1,14 @@
 package com.hrms.backend.entity;
 
 import jakarta.persistence.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "payroll_batches")
+@Table(
+    name = "payroll_batches",
+    uniqueConstraints = @UniqueConstraint(columnNames = {"payroll_month", "version"})
+)
 public class PayrollBatch {
 
     public enum BatchStatus {
@@ -18,8 +22,17 @@ public class PayrollBatch {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "payroll_month", nullable = false, unique = true)
+    @Column(name = "payroll_month", nullable = false)
     private String payrollMonth; // Format: "YYYY-MM", e.g., "2026-11"
+
+    @Column(name = "version", nullable = false)
+    private Integer version = 1;
+
+    @Column(name = "effective_from")
+    private LocalDate effectiveFrom;
+
+    @Column(name = "effective_to")
+    private LocalDate effectiveTo;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -60,34 +73,56 @@ public class PayrollBatch {
     public PayrollBatch(String payrollMonth, String createdBy) {
         this.payrollMonth = payrollMonth;
         this.createdBy = createdBy;
+        this.version = 1;
         this.status = BatchStatus.DRAFT;
         this.createdAt = LocalDateTime.now();
     }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+
     public String getPayrollMonth() { return payrollMonth; }
     public void setPayrollMonth(String payrollMonth) { this.payrollMonth = payrollMonth; }
+
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer version) { this.version = version; }
+
+    public LocalDate getEffectiveFrom() { return effectiveFrom; }
+    public void setEffectiveFrom(LocalDate effectiveFrom) { this.effectiveFrom = effectiveFrom; }
+
+    public LocalDate getEffectiveTo() { return effectiveTo; }
+    public void setEffectiveTo(LocalDate effectiveTo) { this.effectiveTo = effectiveTo; }
+
     public BatchStatus getStatus() { return status; }
     public void setStatus(BatchStatus status) { this.status = status; }
+
     public Integer getTotalEmployees() { return totalEmployees; }
     public void setTotalEmployees(Integer totalEmployees) { this.totalEmployees = totalEmployees; }
+
     public Double getTotalGross() { return totalGross; }
     public void setTotalGross(Double totalGross) { this.totalGross = totalGross; }
+
     public Double getTotalDeductions() { return totalDeductions; }
     public void setTotalDeductions(Double totalDeductions) { this.totalDeductions = totalDeductions; }
+
     public Double getTotalNet() { return totalNet; }
     public void setTotalNet(Double totalNet) { this.totalNet = totalNet; }
+
     public String getCreatedBy() { return createdBy; }
     public void setCreatedBy(String createdBy) { this.createdBy = createdBy; }
+
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
     public String getApprovedBy() { return approvedBy; }
     public void setApprovedBy(String approvedBy) { this.approvedBy = approvedBy; }
+
     public LocalDateTime getApprovedAt() { return approvedAt; }
     public void setApprovedAt(LocalDateTime approvedAt) { this.approvedAt = approvedAt; }
+
     public String getLockedBy() { return lockedBy; }
     public void setLockedBy(String lockedBy) { this.lockedBy = lockedBy; }
+
     public LocalDateTime getLockedAt() { return lockedAt; }
     public void setLockedAt(LocalDateTime lockedAt) { this.lockedAt = lockedAt; }
 }

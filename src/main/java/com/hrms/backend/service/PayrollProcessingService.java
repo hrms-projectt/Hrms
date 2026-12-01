@@ -2,31 +2,51 @@ package com.hrms.backend.service;
 
 import com.hrms.backend.entity.*;
 import com.hrms.backend.repository.*;
+import com.hrms.backend.service.PayrollBulkInsertService.PayrollItemRow;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 public class PayrollProcessingService {
+
+    private record BreakdownEntry(Map<String, Object> values) {}
 
     private final EmployeeRepository employeeRepository;
     private final SalaryStructureRepository structureRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final PayrollRepository payrollRepository;
+    private final PayrollBatchRepository payrollBatchRepository;
+    private final PayrollBatchService payrollBatchService;
+    private final SalaryCalculationService salaryCalculationService;
+    private final PayrollValidationService payrollValidationService;
+    private final PayrollBulkInsertService payrollBulkInsertService;
 
-    public PayrollProcessingService(EmployeeRepository employeeRepository,
-                                    SalaryStructureRepository structureRepository,
-                                    LeaveRequestRepository leaveRequestRepository,
-                                    PayrollRepository payrollRepository) {
+    public PayrollProcessingService(
+            EmployeeRepository employeeRepository,
+            SalaryStructureRepository structureRepository,
+            LeaveRequestRepository leaveRequestRepository,
+            PayrollRepository payrollRepository,
+            PayrollBatchRepository payrollBatchRepository,
+            PayrollBatchService payrollBatchService,
+            SalaryCalculationService salaryCalculationService,
+            PayrollValidationService payrollValidationService,
+            PayrollBulkInsertService payrollBulkInsertService
+    ) {
         this.employeeRepository = employeeRepository;
         this.structureRepository = structureRepository;
         this.leaveRequestRepository = leaveRequestRepository;
         this.payrollRepository = payrollRepository;
+        this.payrollBatchRepository = payrollBatchRepository;
+        this.payrollBatchService = payrollBatchService;
+        this.salaryCalculationService = salaryCalculationService;
+        this.payrollValidationService = payrollValidationService;
+        this.payrollBulkInsertService = payrollBulkInsertService;
     }
 
     @Transactional
@@ -35,94 +55,131 @@ public class PayrollProcessingService {
         try {
             ym = YearMonth.parse(monthStr);
         } catch (java.time.format.DateTimeParseException e) {
-            throw new IllegalArgumentException(
-                "Invalid payroll month."
-            );
+            throw new IllegalArgumentException("Invalid payroll month. Expected YYYY-MM.");
         }
+
+        // Task N-23: Create a new immutable batch version (v1 -> v2) and assert month is not LOCKED
+        PayrollBatch batch = payrollBatchService.createNextVersionBatch(monthStr, "SYSTEM");
 
         LocalDate startOfMonth = ym.atDay(1);
         LocalDate endOfMonth = ym.atEndOfMonth();
-        double workingDaysInMonth = 26.0;
+        int workingDaysInMonth = 26;
 
         List<Employee> employees = employeeRepository.findAll();
-        List<Payroll> processedPayrolls = new ArrayList<>();
+        List<SalaryStructure> allStructures = structureRepository.findAll();
+        SalaryStructure fallbackStructure = allStructures.isEmpty() ? null : allStructures.get(0);
 
-        // Check if a default SalaryStructure exists; otherwise use standard fallback breakdown
-        SalaryStructure defaultStructure = structureRepository.findAll().stream().findFirst().orElse(null);
+        List<Payroll> payrollHeaders = new ArrayList<>();
+        List<BreakdownEntry> breakdowns = new ArrayList<>();
+
+        double batchTotalGross = 0.0;
+        double batchTotalDeductions = 0.0;
+        double batchTotalNet = 0.0;
 
         for (Employee emp : employees) {
-            Payroll payroll = payrollRepository
-                    .findByEmployeeIdAndPayrollMonth(emp.getId(), monthStr)
-                    .orElse(new Payroll());
+            if (emp.getStatus() != null && !"ACTIVE".equalsIgnoreCase(emp.getStatus())) {
+                continue;
+            }
 
-            payroll.getItems().clear();
+            // 1. Fetch approved UNPAID leave days (LOP)
+            List<LeaveRequest> approvedLeaves = leaveRequestRepository
+                    .findByEmployeeIdAndStatusAndStartDateGreaterThanEqualAndEndDateLessThanEqual(
+                            emp.getId(), "APPROVED", startOfMonth, endOfMonth);
+
+            int lopDays = (int) Math.round(approvedLeaves.stream()
+                    .filter(l -> "UNPAID".equalsIgnoreCase(l.getLeaveType()))
+                    .mapToDouble(LeaveRequest::getTotalDays)
+                    .sum());
+
+            // 2. Task N-24: Validate Bank Account, PAN format, and LOP <= Working Days
+            payrollValidationService.validateEmployeeForPayroll(
+                    emp.getId(),
+                    emp.getBankAccountNumber(),
+                    emp.getPanNumber(),
+                    lopDays,
+                    workingDaysInMonth
+            );
+
+            // 3. Match employee designation to SalaryStructure
+            SalaryStructure matchedStructure = allStructures.stream()
+                    .filter(s -> s.getDesignation() != null
+                            && emp.getDesignation() != null
+                            && s.getDesignation().equalsIgnoreCase(emp.getDesignation()))
+                    .findFirst()
+                    .orElse(fallbackStructure);
+
+            // 4. Calculate using SalaryCalculationService (wired to N-27 live statutory config)
+            Map<String, Object> calc;
+            if (matchedStructure != null && matchedStructure.getComponents() != null
+                    && !matchedStructure.getComponents().isEmpty()) {
+                calc = salaryCalculationService.calculateFromStructure(
+                        matchedStructure, lopDays, workingDaysInMonth, 0.0, emp.getState());
+            } else {
+                calc = salaryCalculationService.calculateSalaryBreakdown(
+                        15000.0, 6000.0, 4000.0, 0.0, lopDays, workingDaysInMonth, emp.getState());
+            }
+
+            double gross = ((Number) calc.get("grossSalary")).doubleValue();
+            double totalDeductions = ((Number) calc.get("totalDeductions")).doubleValue();
+            double lopDeduction = ((Number) calc.get("lopDeduction")).doubleValue();
+            double net = ((Number) calc.get("netSalary")).doubleValue();
+
+            Payroll payroll = new Payroll();
+            payroll.setBatchId(batch.getId());
             payroll.setEmployeeId(emp.getId());
             payroll.setEmployeeName(emp.getFirstName() + " " + emp.getLastName());
             payroll.setPayrollMonth(monthStr);
             payroll.setStatus("Draft");
-
-            // 1. Determine Earnings Breakdown (Basic, HRA, Special Allowance)
-            double basic = 15000.0;
-            double hra = 6000.0;
-            double allowances = 4000.0;
-
-            if (defaultStructure != null && !defaultStructure.getComponents().isEmpty()) {
-                Map<String, Double> comps = defaultStructure.getComponents();
-                basic = comps.getOrDefault("Basic Salary", comps.getOrDefault("Basic", 15000.0));
-                hra = comps.getOrDefault("HRA", basic * 0.40);
-                allowances = Math.max(0.0, defaultStructure.getTotalEarnings() - (basic + hra));
-            }
-
-            double gross = basic + hra + allowances;
-
-            payroll.addItem(new PayrollItem("Basic Salary", "EARNING", basic));
-            payroll.addItem(new PayrollItem("HRA", "EARNING", hra));
-            if (allowances > 0) {
-                payroll.addItem(new PayrollItem("Special Allowance", "EARNING", allowances));
-            }
-
-            // 2. Calculate Unpaid Leave (LOP) Days for the month (Task P-2)
-            List<LeaveRequest> unpaidLeaves = leaveRequestRepository
-                    .findByEmployeeIdAndStatusAndStartDateGreaterThanEqualAndEndDateLessThanEqual(
-                            emp.getId(), "APPROVED", startOfMonth, endOfMonth);
-
-            double unpaidDays = unpaidLeaves.stream()
-                    .filter(l -> "UNPAID".equalsIgnoreCase(l.getLeaveType()))
-                    .mapToDouble(LeaveRequest::getTotalDays)
-                    .sum();
-
-            double lopDeduction = Math.round(((basic / workingDaysInMonth) * unpaidDays) * 100.0) / 100.0;
-
-            // 3. Statutory Calculations (Task P-4: PF = 12% of Basic, ESI = 1.75% if Gross < 21000)
-            double employeePf = Math.round((basic * 0.12) * 100.0) / 100.0;
-            double employerPf = Math.round((basic * 0.12) * 100.0) / 100.0;
-            double employeeEsi = (gross < 21000.0) ? Math.round((gross * 0.0175) * 100.0) / 100.0 : 0.0;
-            double professionalTax = (gross > 15000.0) ? 200.0 : 0.0;
-
-            payroll.addItem(new PayrollItem("Employee PF (12%)", "DEDUCTION", employeePf));
-            payroll.addItem(new PayrollItem("Employer PF (12%)", "STATUTORY_EMPLOYER", employerPf));
-            if (employeeEsi > 0) {
-                payroll.addItem(new PayrollItem("Employee ESI (1.75%)", "DEDUCTION", employeeEsi));
-            }
-            if (professionalTax > 0) {
-                payroll.addItem(new PayrollItem("Professional Tax", "DEDUCTION", professionalTax));
-            }
-            if (lopDeduction > 0) {
-                payroll.addItem(new PayrollItem("Loss of Pay (LOP)", "DEDUCTION", lopDeduction));
-            }
-
-            // 4. Net Salary Resolution with Zero Floor (Task P-7)
-            double totalDeductions = employeePf + employeeEsi + professionalTax + lopDeduction;
-            double netSalary = Math.max(0.0, Math.round((gross - totalDeductions) * 100.0) / 100.0);
-
             payroll.setGrossSalary(gross);
             payroll.setLopDeduction(lopDeduction);
             payroll.setTotalDeductions(totalDeductions);
-            payroll.setNetSalary(netSalary);
+            payroll.setNetSalary(net);
 
-            processedPayrolls.add(payrollRepository.save(payroll));
+            payrollHeaders.add(payroll);
+            breakdowns.add(new BreakdownEntry(calc));
+
+            batchTotalGross += gross;
+            batchTotalDeductions += totalDeductions;
+            batchTotalNet += net;
         }
 
-        return processedPayrolls;
+        // Flush Payroll headers first so generated payroll IDs exist for JDBC batch insert
+        List<Payroll> savedPayrolls = payrollRepository.saveAllAndFlush(payrollHeaders);
+
+        // 5. Task N-25: Collect all payroll_items and bulk-insert via JDBC Batch Insert
+        List<PayrollItemRow> itemRows = new ArrayList<>();
+        for (int i = 0; i < savedPayrolls.size(); i++) {
+            Long payrollId = savedPayrolls.get(i).getId();
+            Map<String, Object> calc = breakdowns.get(i).values();
+
+            addRowIfPositive(itemRows, payrollId, "Basic Salary", "EARNING", calc.get("basic"));
+            addRowIfPositive(itemRows, payrollId, "HRA", "EARNING", calc.get("hra"));
+            addRowIfPositive(itemRows, payrollId, "Allowances", "EARNING", calc.get("allowances"));
+            addRowIfPositive(itemRows, payrollId, "Employee PF", "DEDUCTION", calc.get("pf"));
+            addRowIfPositive(itemRows, payrollId, "Employee ESI", "DEDUCTION", calc.get("esi"));
+            addRowIfPositive(itemRows, payrollId, "Professional Tax", "DEDUCTION", calc.get("professionalTax"));
+            addRowIfPositive(itemRows, payrollId, "Loss of Pay (LOP)", "DEDUCTION", calc.get("lopDeduction"));
+        }
+        payrollBulkInsertService.batchInsertPayrollItems(itemRows);
+
+        // Update batch summary totals
+        batch.setTotalEmployees(savedPayrolls.size());
+        batch.setTotalGross(round2(batchTotalGross));
+        batch.setTotalDeductions(round2(batchTotalDeductions));
+        batch.setTotalNet(round2(batchTotalNet));
+        payrollBatchRepository.save(batch);
+
+        return savedPayrolls;
+    }
+
+    private void addRowIfPositive(List<PayrollItemRow> rows, Long payrollId, String name, String type, Object rawAmount) {
+        if (rawAmount instanceof Number num && num.doubleValue() > 0.0) {
+            BigDecimal bd = BigDecimal.valueOf(num.doubleValue()).setScale(2, RoundingMode.HALF_UP);
+            rows.add(new PayrollItemRow(payrollId, name, type, bd));
+        }
+    }
+
+    private double round2(double value) {
+        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 }

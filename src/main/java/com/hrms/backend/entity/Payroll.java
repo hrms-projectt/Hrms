@@ -7,7 +7,7 @@ import java.util.List;
 
 @Entity
 @Table(name = "payroll", uniqueConstraints = {
-    @UniqueConstraint(columnNames = {"employee_id", "payroll_month"})
+    @UniqueConstraint(columnNames = {"employee_id", "payroll_month", "batch_id"})
 })
 public class Payroll {
 
