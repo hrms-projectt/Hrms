@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 
 @Entity
 @Table(name = "leave_balances", uniqueConstraints = {
-    @UniqueConstraint(columnNames = {"employee_id", "leave_type", "year"})
+    @UniqueConstraint(columnNames = {"employee_id", "leave_type", "leave_year"})
 })
 public class LeaveBalance {
 

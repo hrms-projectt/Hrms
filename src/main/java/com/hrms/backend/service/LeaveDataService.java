@@ -2,12 +2,15 @@
 package com.hrms.backend.service;
 
 import com.hrms.backend.entity.Employee;
+import com.hrms.backend.entity.Holiday;
 import com.hrms.backend.entity.LeaveRequest;
 import com.hrms.backend.repository.EmployeeRepository;
+import com.hrms.backend.repository.HolidayRepository;
 import com.hrms.backend.repository.LeaveRequestRepository;
 
 import org.springframework.stereotype.Service;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
@@ -23,15 +26,18 @@ public class LeaveDataService {
     private final LeaveRequestRepository leaveRequestRepository;
     private final EmployeeRepository employeeRepository;
     private final AttendanceDataService attendanceDataService;
+    private final HolidayRepository holidayRepository;
 
     public LeaveDataService(
             LeaveRequestRepository leaveRequestRepository,
             EmployeeRepository employeeRepository,
-            AttendanceDataService attendanceDataService) {
+            AttendanceDataService attendanceDataService,
+            HolidayRepository holidayRepository) {
 
         this.leaveRequestRepository = leaveRequestRepository;
         this.employeeRepository = employeeRepository;
         this.attendanceDataService = attendanceDataService;
+        this.holidayRepository = holidayRepository;
     }
 
     public Map<Long, Double> getApprovedLeavesForAllEmployees(YearMonth month) {
@@ -82,11 +88,16 @@ public class LeaveDataService {
         LocalDate monthEnd = month.atEndOfMonth();
 
         Map<Long, Set<LocalDate>> lopDates = new HashMap<>();
+        Map<Long, Employee> employeesById = new HashMap<>();
 
-        for (Employee employee : employeeRepository.findAll()) {
+        List<Employee> employees = employeeRepository.findAll();
+
+        for (Employee employee : employees) {
             lopDates.put(employee.getId(), new HashSet<>());
+            employeesById.put(employee.getId(), employee);
         }
 
+        // Collect absent attendance dates
         Map<Long, Set<LocalDate>> absentDates =
                 attendanceDataService.getAbsentDatesForAllEmployees(month);
 
@@ -95,6 +106,7 @@ public class LeaveDataService {
                     .addAll(entry.getValue());
         }
 
+        // Collect approved unpaid and LOP leave dates
         List<LeaveRequest> leaves =
                 leaveRequestRepository
                         .findByStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqual(
@@ -128,6 +140,56 @@ public class LeaveDataService {
             }
         }
 
+        // Exclude organization holidays and weekly offs
+        for (Employee employee : employees) {
+
+            Long employeeId = employee.getId();
+
+            if (employee.getOrganization() == null) {
+                continue;
+            }
+
+            Long organizationId = employee.getOrganization().getId();
+
+            String weeklyOffConfig =
+                    employee.getOrganization().getWeeklyOffDays();
+
+            if (weeklyOffConfig == null || weeklyOffConfig.isBlank()) {
+                weeklyOffConfig = "SATURDAY,SUNDAY";
+            }
+
+            Set<DayOfWeek> weeklyOffDays = new HashSet<>();
+
+            for (String day : weeklyOffConfig.split(",")) {
+                try {
+                    weeklyOffDays.add(
+                            DayOfWeek.valueOf(day.trim().toUpperCase()));
+                } catch (IllegalArgumentException ignored) {
+                    // Ignore invalid day names
+                }
+            }
+
+            // Retrieve active holidays for this organization and month
+            List<Holiday> holidays =
+                    holidayRepository
+                            .findByOrganization_IdAndHolidayDateBetweenAndActiveTrue(
+                                    organizationId, monthStart, monthEnd);
+
+            Set<LocalDate> holidayDates = new HashSet<>();
+
+            for (Holiday holiday : holidays) {
+                holidayDates.add(holiday.getHolidayDate());
+            }
+
+            Set<LocalDate> employeeLopDates = lopDates.get(employeeId);
+
+            // Remove weekly offs and holidays from LOP dates
+            employeeLopDates.removeIf(date ->
+                    weeklyOffDays.contains(date.getDayOfWeek())
+                            || holidayDates.contains(date));
+        }
+
+        // Calculate final LOP days
         Map<Long, Double> lopDays = new HashMap<>();
 
         for (Map.Entry<Long, Set<LocalDate>> entry : lopDates.entrySet()) {

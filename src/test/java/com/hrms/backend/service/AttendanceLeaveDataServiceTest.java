@@ -18,15 +18,18 @@ import org.junit.jupiter.api.Test;
 import com.hrms.backend.entity.Attendance;
 import com.hrms.backend.entity.Employee;
 import com.hrms.backend.entity.LeaveRequest;
+
 import com.hrms.backend.repository.AttendanceRepository;
 import com.hrms.backend.repository.EmployeeRepository;
 import com.hrms.backend.repository.LeaveRequestRepository;
+import com.hrms.backend.repository.HolidayRepository;
 
 class AttendanceLeaveDataServiceTest {
 
     private AttendanceRepository attendanceRepository;
     private EmployeeRepository employeeRepository;
     private LeaveRequestRepository leaveRequestRepository;
+    private HolidayRepository holidayRepository;
 
     private AttendanceDataService attendanceService;
     private LeaveDataService leaveService;
@@ -35,25 +38,34 @@ class AttendanceLeaveDataServiceTest {
 
     @BeforeEach
     void setUp() {
+
         attendanceRepository = mock(AttendanceRepository.class);
         employeeRepository = mock(EmployeeRepository.class);
         leaveRequestRepository = mock(LeaveRequestRepository.class);
+        holidayRepository = mock(HolidayRepository.class);
 
         attendanceService = new AttendanceDataService(
-                attendanceRepository, employeeRepository);
+                attendanceRepository,
+                employeeRepository
+        );
 
+        // V-27: Added HolidayRepository mock
         leaveService = new LeaveDataService(
                 leaveRequestRepository,
                 employeeRepository,
-                attendanceService);
+                attendanceService,
+                holidayRepository
+        );
 
         employee = mock(Employee.class);
+
         when(employee.getId()).thenReturn(1L);
 
         when(employeeRepository.findAll())
                 .thenReturn(List.of(employee));
     }
 
+    // Test 1: Present Days Calculation
     @Test
     void testPresentDaysCalculation() {
 
@@ -85,6 +97,7 @@ class AttendanceLeaveDataServiceTest {
         assertEquals(2.5, result.get(1L));
     }
 
+    // Test 2: Absent Dates Calculation
     @Test
     void testAbsentDatesCalculation() {
 
@@ -92,6 +105,7 @@ class AttendanceLeaveDataServiceTest {
 
         when(absent.getEmployee()).thenReturn(employee);
         when(absent.getStatus()).thenReturn("ABSENT");
+
         when(absent.getAttendanceDate())
                 .thenReturn(LocalDate.of(2026, 11, 5));
 
@@ -108,6 +122,7 @@ class AttendanceLeaveDataServiceTest {
                 LocalDate.of(2026, 11, 5)));
     }
 
+    // Test 3: Approved Paid Leaves Calculation
     @Test
     void testApprovedPaidLeavesCalculation() {
 
@@ -115,8 +130,10 @@ class AttendanceLeaveDataServiceTest {
 
         when(paidLeave.getLeaveType()).thenReturn("CASUAL");
         when(paidLeave.getEmployeeId()).thenReturn(1L);
+
         when(paidLeave.getStartDate())
                 .thenReturn(LocalDate.of(2026, 11, 10));
+
         when(paidLeave.getEndDate())
                 .thenReturn(LocalDate.of(2026, 11, 12));
 
@@ -134,6 +151,7 @@ class AttendanceLeaveDataServiceTest {
         assertEquals(3.0, result.get(1L));
     }
 
+    // Test 4: LOP Days Without Duplicate Dates
     @Test
     void testLopDaysWithoutDuplicateDates() {
 
@@ -141,6 +159,7 @@ class AttendanceLeaveDataServiceTest {
 
         when(absent.getEmployee()).thenReturn(employee);
         when(absent.getStatus()).thenReturn("ABSENT");
+
         when(absent.getAttendanceDate())
                 .thenReturn(LocalDate.of(2026, 11, 5));
 
@@ -153,8 +172,10 @@ class AttendanceLeaveDataServiceTest {
 
         when(unpaidLeave.getLeaveType()).thenReturn("UNPAID");
         when(unpaidLeave.getEmployeeId()).thenReturn(1L);
+
         when(unpaidLeave.getStartDate())
                 .thenReturn(LocalDate.of(2026, 11, 5));
+
         when(unpaidLeave.getEndDate())
                 .thenReturn(LocalDate.of(2026, 11, 6));
 
@@ -173,6 +194,7 @@ class AttendanceLeaveDataServiceTest {
         assertEquals(2.0, result.get(1L));
     }
 
+    // Test 5: Cross-Month Approved Leave
     @Test
     void testCrossMonthApprovedLeave() {
 
@@ -180,8 +202,10 @@ class AttendanceLeaveDataServiceTest {
 
         when(leave.getLeaveType()).thenReturn("CASUAL");
         when(leave.getEmployeeId()).thenReturn(1L);
+
         when(leave.getStartDate())
                 .thenReturn(LocalDate.of(2026, 10, 29));
+
         when(leave.getEndDate())
                 .thenReturn(LocalDate.of(2026, 11, 2));
 

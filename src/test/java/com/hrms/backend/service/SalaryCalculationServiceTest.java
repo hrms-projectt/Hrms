@@ -44,4 +44,32 @@ class SalaryCalculationServiceTest {
     void testESIAboveThreshold() {
         assertEquals(0.0, service.calculateESI(22000), 0.001);
     }
+
+    // V-28 Test 6: HALF_UP rounding - 10.005
+    @Test
+    void testRoundHalfUpForTen() {
+        assertEquals(10.01,
+                service.calculateGrossSalary(10.005, 0, 0), 0.001);
+    }
+
+    // V-28 Test 7: HALF_UP rounding - 50.025
+    @Test
+    void testRoundHalfUpForFifty() {
+        assertEquals(50.03,
+                service.calculateGrossSalary(50.025, 0, 0), 0.001);
+    }
+
+    // V-28 Test 8: Round down when third decimal is below 5
+    @Test
+    void testRoundDownBelowHalf() {
+        assertEquals(100.00,
+                service.calculateGrossSalary(100.004, 0, 0), 0.001);
+    }
+
+    // V-28 Test 9: Round up when third decimal is above 5
+    @Test
+    void testRoundUpAboveHalf() {
+        assertEquals(101.00,
+                service.calculateGrossSalary(100.999, 0, 0), 0.001);
+    }
 }
