@@ -1,6 +1,6 @@
 "use client";
 
-// S-19  Professional Tax slab manager (state-wise)
+// S-19 / S-26  Professional Tax slab manager (state-wise) with effective dates
 //   GET / POST /payroll/professional-tax-slabs   |   PUT / DELETE /payroll/professional-tax-slabs/{id}
 
 import { useState, useEffect, useMemo, useCallback } from "react";
@@ -26,7 +26,25 @@ const STATES = [
   "Meghalaya", "Tripura", "Sikkim", "Mizoram", "Manipur", "Chhattisgarh",
 ];
 
-const EMPTY = { state: "", minSalary: "", maxSalary: "", monthlyTax: "" };
+const EMPTY = { state: "", minSalary: "", maxSalary: "", monthlyTax: "", effectiveFrom: "", effectiveTo: "" };
+
+const today = () => new Date().toISOString().slice(0, 10);
+// S-26: is the rule active today, not started yet, or finished?
+const ruleStatus = (s) => {
+  const t = today();
+  if (s.effectiveFrom && s.effectiveFrom > t) return "UPCOMING";
+  if (s.effectiveTo && s.effectiveTo < t) return "EXPIRED";
+  return "ACTIVE";
+};
+const STATUS_STYLE = {
+  ACTIVE: "bg-green-500/15 text-green-300",
+  UPCOMING: "bg-sky-500/15 text-sky-300",
+  EXPIRED: "bg-slate-600/40 text-slate-400",
+};
+const effectiveText = (s) =>
+  !s.effectiveFrom && !s.effectiveTo
+    ? "Always"
+    : `${s.effectiveFrom || "start"} to ${s.effectiveTo || "no end"}`;
 
 const rangeText = (s) =>
   s.maxSalary === null
@@ -106,6 +124,8 @@ export default function ProfessionalTaxPage() {
       minSalary: String(s.minSalary),
       maxSalary: s.maxSalary === null ? "" : String(s.maxSalary),
       monthlyTax: String(s.monthlyTax),
+      effectiveFrom: s.effectiveFrom || "",
+      effectiveTo: s.effectiveTo || "",
     });
     setErrors([]);
     setNotice("");
@@ -127,15 +147,21 @@ export default function ProfessionalTaxPage() {
     if (form.minSalary === "" || !(min >= 0)) list.push("'From salary' must be 0 or more.");
     if (max !== null && !(max > min)) list.push("'To salary' must be more than 'From salary' (or leave it empty for no upper limit).");
     if (form.monthlyTax === "" || !(tax >= 0)) list.push("Monthly tax must be 0 or more.");
+    if (form.effectiveFrom && form.effectiveTo && form.effectiveTo < form.effectiveFrom)
+      list.push("'Effective to' cannot be before 'Effective from'.");
     if (list.length) return list;
 
-    // the slabs of one state must not overlap
+    // the slabs of one state must not overlap (salary range AND dates both overlap)
+    const from = form.effectiveFrom || "0000-00-00";
+    const to = form.effectiveTo || "9999-99-99";
     const clash = slabs.find(
       (s) =>
         s.id !== editingId &&
         s.state.toLowerCase() === form.state.trim().toLowerCase() &&
         min < (s.maxSalary === null ? Infinity : s.maxSalary) &&
-        (max === null ? Infinity : max) > s.minSalary
+        (max === null ? Infinity : max) > s.minSalary &&
+        from <= (s.effectiveTo || "9999-99-99") &&
+        to >= (s.effectiveFrom || "0000-00-00")
     );
     if (clash) list.push(`This range overlaps an existing ${clash.state} slab (${rangeText(clash)}).`);
     return list;
@@ -253,6 +279,18 @@ export default function ProfessionalTaxPage() {
                 onChange={(e) => setForm({ ...form, monthlyTax: e.target.value })} className={inputClass} />
             </div>
           </div>
+          <div className="mt-4 grid gap-4 md:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Effective from (date)</label>
+              <input type="date" value={form.effectiveFrom}
+                onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} className={inputClass} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Effective to (empty = no end)</label>
+              <input type="date" value={form.effectiveTo}
+                onChange={(e) => setForm({ ...form, effectiveTo: e.target.value })} className={inputClass} />
+            </div>
+          </div>
 
           {errors.length > 0 && (
             <ul className="mt-4 space-y-1 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
@@ -302,11 +340,12 @@ export default function ProfessionalTaxPage() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="w-full min-w-[720px] text-sm">
               <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-5 py-3 font-medium">State</th>
                   <th className="px-5 py-3 font-medium">Gross salary range</th>
+                  <th className="px-5 py-3 font-medium">Effective</th>
                   <th className="px-5 py-3 text-right font-medium">Monthly tax</th>
                   <th className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
@@ -316,6 +355,12 @@ export default function ProfessionalTaxPage() {
                   <tr key={s.id} className="border-t border-white/10 hover:bg-white/5">
                     <td className="px-5 py-3 font-medium text-slate-100">{s.state}</td>
                     <td className="px-5 py-3 text-slate-300">{rangeText(s)}</td>
+                    <td className="px-5 py-3 text-slate-300">
+                      {effectiveText(s)}{" "}
+                      <span className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[ruleStatus(s)]}`}>
+                        {ruleStatus(s).charAt(0) + ruleStatus(s).slice(1).toLowerCase()}
+                      </span>
+                    </td>
                     <td className="px-5 py-3 text-right font-semibold text-sky-300">{formatMoney(s.monthlyTax)}</td>
                     <td className="px-5 py-3 text-right">
                       <button onClick={() => openEdit(s)} aria-label="Edit slab"

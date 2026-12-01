@@ -8,13 +8,19 @@
 //     otherwise a moving bar until the answer arrives
 //   - summary cards: Employees, Total Gross, Total Deductions, Total Net, Failed
 //   - failed employees are kept for the Error Log tab (S-20)
+// S-25  Role-based view: HR roles see Gross only, Finance Admin / Super Admin also see Deductions and Net Pay
+// S-27  Export options modal (PDF / Excel / CSV + column selection) on the processed-employees table
+// S-28  Optimistic UI: Approve / Lock / Mark as Processing change the screen at once;
+//       the API call runs in the background and the change is UNDONE if the server refuses.
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import MainLayout from "../components/MainLayout";
 import PayrollTabs from "../components/PayrollTabs";
-import { Play, CheckCircle2, AlertCircle, AlertTriangle, Loader2, Users, Lock, Plus } from "lucide-react";
+import ExportOptionsModal from "../components/ExportOptionsModal";
+import { canSeeNet, MASK } from "@/services/payrollRoleView";
+import { Play, CheckCircle2, AlertCircle, AlertTriangle, Loader2, Users, Lock, Plus, Download } from "lucide-react";
 import {
   PAYROLL_ROLES,
   currentMonth,
@@ -53,6 +59,9 @@ export default function PayrollProcessingPage() {
   const [batch, setBatch] = useState(null); // batch of the chosen month, null = none yet
   const [batchError, setBatchError] = useState("");
   const [batchBusy, setBatchBusy] = useState(false);
+  const [saving, setSaving] = useState(false); // S-28: an optimistic change is being saved in the background
+  const [meName, setMeName] = useState("");
+  const [exportOpen, setExportOpen] = useState(false); // S-27
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(null); // { percent, processed, total } or null
   const [result, setResult] = useState(null);
@@ -62,6 +71,7 @@ export default function PayrollProcessingPage() {
     try {
       const user = JSON.parse(localStorage.getItem("user") || "{}");
       setRole(user.role || "");
+      setMeName(user.fullName || user.name || user.email || "You");
       if (PAYROLL_ROLES.includes(user.role)) setAllowed(true);
       else router.replace("/dashboard");
     } catch {
@@ -98,15 +108,34 @@ export default function PayrollProcessingPage() {
     }
   };
 
-  const handleCreateBatch = () => runBatchAction(() => createBatch(month));
-  const handleToProcessing = () => runBatchAction(() => setBatchStatus(batch.id, "PROCESSING"));
+  // S-28: show the new state immediately, call the API in the background,
+  // undo the screen change (and say why) when the server says no.
+  const runOptimistic = async (patch, apiCall) => {
+    const before = batch;
+    setBatch({ ...batch, ...patch });
+    setSaving(true);
+    setBatchError("");
+    try {
+      await apiCall();
+      loadBatch(); // quietly confirm with the real data of the server
+    } catch (err) {
+      setBatch(before);
+      setBatchError(`${err.message || "The action failed"} - your change was undone.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateBatch = () => runBatchAction(() => createBatch(month)); // needs the id from the server, so not optimistic
+  const handleToProcessing = () =>
+    runOptimistic({ status: "PROCESSING" }, () => setBatchStatus(batch.id, "PROCESSING"));
   const handleApprove = () => {
     if (!window.confirm(`Approve the payroll of ${monthLabel(month)}?`)) return;
-    runBatchAction(() => approveBatch(batch.id));
+    runOptimistic({ status: "APPROVED", approvedBy: meName }, () => approveBatch(batch.id));
   };
   const handleLock = () => {
     if (!window.confirm(`Lock the payroll of ${monthLabel(month)}? After locking, salary and attendance of this month can no longer be changed.`)) return;
-    runBatchAction(() => lockBatch(batch.id));
+    runOptimistic({ status: "LOCKED", lockedBy: meName }, () => lockBatch(batch.id));
   };
 
   // ask the backend how far it is while the POST is still running
@@ -167,6 +196,20 @@ export default function PayrollProcessingPage() {
   const isLockedMonth = status === "LOCKED";
   const canProcess = !processing && !!month && status !== "APPROVED" && status !== "LOCKED";
   const canApprove = BATCH_APPROVE_ROLES.includes(role);
+  const fullView = canSeeNet(role); // S-25: only Finance sees deductions and net pay
+  const showMoney = (v) => (fullView ? formatMoney(v) : MASK);
+
+  // S-27: columns the export modal offers (HR roles do not get the masked columns)
+  const exportColumns = [
+    { key: "employeeName", label: "Employee" },
+    { key: "gross", label: "Gross" },
+    ...(fullView
+      ? [
+          { key: "deductions", label: "Deductions" },
+          { key: "net", label: "Net Pay" },
+        ]
+      : []),
+  ];
 
   // cards: the batch summary of the backend, or (before a batch exists) the last run on this page
   const summary =
@@ -190,7 +233,10 @@ export default function PayrollProcessingPage() {
           Payroll Processing
         </h1>
         <p className="mt-3 text-sm text-slate-400">
-          Choose a month and run the payroll for all employees.
+          Choose a month and run the payroll for all employees.{" "}
+          <Link href="/payroll/wizard" className="font-semibold text-sky-400 underline">
+            Use the step-by-step wizard
+          </Link>
         </p>
       </div>
 
@@ -265,7 +311,7 @@ export default function PayrollProcessingPage() {
               {status === "DRAFT" && (
                 <button
                   onClick={handleToProcessing}
-                  disabled={batchBusy}
+                  disabled={batchBusy || saving}
                   className="rounded-full bg-sky-500 px-5 py-2 text-sm font-semibold text-white hover:bg-sky-400 disabled:opacity-50"
                 >
                   Mark as Processing
@@ -274,7 +320,7 @@ export default function PayrollProcessingPage() {
               {status === "PROCESSING" && canApprove && (
                 <button
                   onClick={handleApprove}
-                  disabled={batchBusy}
+                  disabled={batchBusy || saving}
                   className="rounded-full bg-green-500 px-5 py-2 text-sm font-semibold text-white hover:bg-green-400 disabled:opacity-50"
                 >
                   Approve payroll
@@ -283,7 +329,7 @@ export default function PayrollProcessingPage() {
               {status === "APPROVED" && canApprove && (
                 <button
                   onClick={handleLock}
-                  disabled={batchBusy}
+                  disabled={batchBusy || saving}
                   className="flex items-center gap-2 rounded-full bg-orange-500 px-5 py-2 text-sm font-semibold text-white hover:bg-orange-400 disabled:opacity-50"
                 >
                   <Lock size={14} /> Lock payroll
@@ -292,7 +338,11 @@ export default function PayrollProcessingPage() {
               {(status === "PROCESSING" || status === "APPROVED") && !canApprove && (
                 <p className="text-sm text-slate-400">Only a Finance Admin can approve or lock the payroll.</p>
               )}
-              {batchBusy && <Loader2 size={16} className="animate-spin text-slate-400" />}
+              {(batchBusy || saving) && (
+                <span className="flex items-center gap-2 text-xs text-slate-400">
+                  <Loader2 size={14} className="animate-spin" /> {saving ? "Saving in the background..." : "Please wait..."}
+                </span>
+              )}
             </div>
 
             {isLockedMonth && (
@@ -360,8 +410,8 @@ export default function PayrollProcessingPage() {
         <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
           <Card label="Employees" value={summary.employees} icon={<Users size={14} className="text-sky-400" />} />
           <Card label="Total Gross" value={formatMoney(summary.gross)} />
-          <Card label="Total Deductions" value={formatMoney(summary.deductions)} tone="text-red-300" />
-          <Card label="Total Net Pay" value={formatMoney(summary.net)} tone="text-green-300" />
+          <Card label="Total Deductions" value={showMoney(summary.deductions)} tone="text-red-300" />
+          <Card label="Total Net Pay" value={showMoney(summary.net)} tone="text-green-300" />
           <Card
             label="Failed"
             value={result ? result.errors.length : "-"}
@@ -399,9 +449,20 @@ export default function PayrollProcessingPage() {
 
           {result.records.length > 0 && (
             <div className="rounded-2xl border border-white/10 bg-white/5">
-              <div className="border-b border-white/10 px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
                 <h2 className="font-semibold text-slate-100">Processed employees</h2>
+                <button
+                  onClick={() => setExportOpen(true)}
+                  className="flex items-center gap-2 rounded-full bg-white/5 px-4 py-1.5 text-sm text-slate-200 hover:bg-white/10"
+                >
+                  <Download size={14} /> Export
+                </button>
               </div>
+              {!fullView && (
+                <p className="border-b border-white/10 px-5 py-2 text-xs text-slate-400">
+                  Deductions and Net Pay are visible to Finance Admin only.
+                </p>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[560px] text-sm">
                   <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
@@ -417,9 +478,9 @@ export default function PayrollProcessingPage() {
                       <tr key={r.id ?? i} className="border-t border-white/10 hover:bg-white/5">
                         <td className="px-5 py-3 font-medium text-slate-100">{r.employeeName}</td>
                         <td className="px-5 py-3 text-right text-slate-300">{formatMoney(r.gross)}</td>
-                        <td className="px-5 py-3 text-right text-red-300">{formatMoney(r.deductions)}</td>
+                        <td className="px-5 py-3 text-right text-red-300">{showMoney(r.deductions)}</td>
                         <td className="px-5 py-3 text-right font-semibold text-green-300">
-                          {formatMoney(r.net)}
+                          {showMoney(r.net)}
                         </td>
                       </tr>
                     ))}
@@ -430,6 +491,14 @@ export default function PayrollProcessingPage() {
           )}
         </>
       )}
+      <ExportOptionsModal
+        open={exportOpen}
+        rows={result?.records ?? []}
+        columns={exportColumns}
+        fileName={`payroll-${month}`}
+        title={`Payroll - ${label}`}
+        onClose={() => setExportOpen(false)}
+      />
     </MainLayout>
   );
 }
