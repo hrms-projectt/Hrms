@@ -1,3 +1,4 @@
+
 package com.hrms.backend.service;
 
 import com.hrms.backend.entity.ProfessionalTaxSlab;
@@ -8,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -23,12 +25,15 @@ public class SalaryCalculationService {
     public static final double ESI_RATE = 0.0175;
     public static final double ESI_GROSS_THRESHOLD = 21000.0;
 
+    private static final int CURRENCY_SCALE = 2;
+    private static final RoundingMode ROUNDING_MODE = RoundingMode.HALF_UP;
+
     private final DynamicFormulaEngine formulaEngine;
     private final ArrearsCalculationService arrearsCalculationService;
     private final StatutoryConfigService statutoryConfigService;
     private final ProfessionalTaxSlabRepository ptSlabRepository;
 
-    // Preserved for standalone JUnit tests (e.g., Varma's V-24 tests)
+    // Preserved for standalone JUnit tests
     public SalaryCalculationService() {
         this.formulaEngine = new DynamicFormulaEngine();
         this.arrearsCalculationService = new ArrearsCalculationService();
@@ -49,35 +54,71 @@ public class SalaryCalculationService {
         this.ptSlabRepository = ptSlabRepository;
     }
 
+    // V-28: Convert double to BigDecimal safely
+    private BigDecimal toBigDecimal(double value) {
+        return BigDecimal.valueOf(value);
+    }
+
+    // V-28: Round currency to 2 decimal places
+    private BigDecimal roundCurrency(BigDecimal value) {
+        return value.setScale(CURRENCY_SCALE, ROUNDING_MODE);
+    }
+
+    private double round2(double value) {
+        return roundCurrency(toBigDecimal(value)).doubleValue();
+    }
+
     // Task N-16: Gross Salary = Basic + HRA + Allowances
     public double calculateGrossSalary(double basic, double hra, double allowances) {
-        double safeBasic = Math.max(0.0, basic);
-        double safeHra = Math.max(0.0, hra);
-        double safeAllowances = Math.max(0.0, allowances);
-        return round2(safeBasic + safeHra + safeAllowances);
+
+        BigDecimal safeBasic = toBigDecimal(Math.max(0.0, basic));
+        BigDecimal safeHra = toBigDecimal(Math.max(0.0, hra));
+        BigDecimal safeAllowances = toBigDecimal(Math.max(0.0, allowances));
+
+        BigDecimal gross = safeBasic
+                .add(safeHra)
+                .add(safeAllowances);
+
+        return roundCurrency(gross).doubleValue();
     }
 
     // Tasks N-16 & N-17: Net Salary = Gross - Deductions, clamped to 0.0
     public double calculateNetSalary(double grossSalary, double totalDeductions) {
-        double net = Math.max(0.0, grossSalary) - Math.max(0.0, totalDeductions);
-        return round2(Math.max(0.0, net));
+
+        BigDecimal gross = toBigDecimal(Math.max(0.0, grossSalary));
+        BigDecimal deductions = toBigDecimal(Math.max(0.0, totalDeductions));
+
+        BigDecimal net = gross.subtract(deductions);
+
+        if (net.compareTo(BigDecimal.ZERO) < 0) {
+            net = BigDecimal.ZERO;
+        }
+
+        return roundCurrency(net).doubleValue();
     }
 
-    // Tasks N-17 & N-27: PF using live DB StatutoryConfig (falls back to 12% & ₹15,000 ceiling)
+    // Tasks N-17 & N-27: PF using live DB StatutoryConfig
+    // Falls back to 12% and ₹15,000 ceiling
     public double calculatePF(double basicSalary) {
+
         if (basicSalary <= 0.0) {
             return 0.0;
         }
+
         double pfRate = PF_RATE;
         double ceiling = PF_WAGE_CEILING;
 
         if (statutoryConfigService != null) {
-            StatutoryConfig cfg = statutoryConfigService.getActiveConfig(LocalDate.now());
+            StatutoryConfig cfg =
+                    statutoryConfigService.getActiveConfig(LocalDate.now());
+
             if (cfg != null) {
                 if (cfg.getPfPercent() != null) {
                     pfRate = cfg.getPfPercent().doubleValue() / 100.0;
                 }
-                if (cfg.getPfWageCeiling() != null && cfg.getPfWageCeiling().doubleValue() > 0) {
+
+                if (cfg.getPfWageCeiling() != null
+                        && cfg.getPfWageCeiling().doubleValue() > 0) {
                     ceiling = cfg.getPfWageCeiling().doubleValue();
                 }
             }
@@ -87,21 +128,28 @@ public class SalaryCalculationService {
         return round2(pfWage * pfRate);
     }
 
-    // Tasks N-17 & N-27: ESI using live DB StatutoryConfig (falls back to 1.75% if Gross < ₹21,000)
+    // Tasks N-17 & N-27: ESI using live DB StatutoryConfig
+    // Falls back to 1.75% if Gross is below ₹21,000
     public double calculateESI(double grossSalary) {
+
         if (grossSalary <= 0.0) {
             return 0.0;
         }
+
         double esiRate = ESI_RATE;
         double threshold = ESI_GROSS_THRESHOLD;
 
         if (statutoryConfigService != null) {
-            StatutoryConfig cfg = statutoryConfigService.getActiveConfig(LocalDate.now());
+            StatutoryConfig cfg =
+                    statutoryConfigService.getActiveConfig(LocalDate.now());
+
             if (cfg != null) {
                 if (cfg.getEsiPercent() != null) {
                     esiRate = cfg.getEsiPercent().doubleValue() / 100.0;
                 }
-                if (cfg.getEsiGrossThreshold() != null && cfg.getEsiGrossThreshold().doubleValue() > 0) {
+
+                if (cfg.getEsiGrossThreshold() != null
+                        && cfg.getEsiGrossThreshold().doubleValue() > 0) {
                     threshold = cfg.getEsiGrossThreshold().doubleValue();
                 }
             }
@@ -110,51 +158,79 @@ public class SalaryCalculationService {
         if (grossSalary >= threshold) {
             return 0.0;
         }
+
         return round2(grossSalary * esiRate);
     }
 
-    // Tasks N-17 & N-27: Reads effective DB PT slabs first; falls back to default Indian state slabs
+    // Tasks N-17 & N-27: Reads effective DB PT slabs first;
+    // falls back to default Indian state slabs
     public double calculateProfessionalTax(double grossSalary, String state) {
+
         if (grossSalary <= 0.0) {
             return 0.0;
         }
-        String effectiveState = (state == null || state.isBlank()) ? "Telangana" : state.trim();
+
+        String effectiveState =
+                (state == null || state.isBlank())
+                        ? "Telangana"
+                        : state.trim();
 
         if (ptSlabRepository != null) {
-            List<ProfessionalTaxSlab> dbSlabs = ptSlabRepository.findEffectiveSlabs(effectiveState, LocalDate.now());
+            List<ProfessionalTaxSlab> dbSlabs =
+                    ptSlabRepository.findEffectiveSlabs(
+                            effectiveState,
+                            LocalDate.now()
+                    );
+
             if (dbSlabs != null && !dbSlabs.isEmpty()) {
                 BigDecimal grossBd = BigDecimal.valueOf(grossSalary);
+
                 for (ProfessionalTaxSlab slab : dbSlabs) {
-                    boolean aboveMin = grossBd.compareTo(slab.getMinSalary()) >= 0;
-                    boolean belowMax = slab.getMaxSalary() == null || grossBd.compareTo(slab.getMaxSalary()) <= 0;
+                    boolean aboveMin =
+                            grossBd.compareTo(slab.getMinSalary()) >= 0;
+
+                    boolean belowMax =
+                            slab.getMaxSalary() == null
+                                    || grossBd.compareTo(slab.getMaxSalary()) <= 0;
+
                     if (aboveMin && belowMax) {
                         return round2(slab.getMonthlyTax().doubleValue());
                     }
                 }
+
                 return 0.0;
             }
         }
 
         String normalizedState = effectiveState.toUpperCase();
+
         return switch (normalizedState) {
+
             case "TELANGANA", "ANDHRA PRADESH", "AP", "TS" -> {
                 if (grossSalary <= 15000.0) yield 0.0;
                 else if (grossSalary <= 20000.0) yield 150.0;
                 else yield 200.0;
             }
+
             case "MAHARASHTRA", "MH" -> {
                 if (grossSalary <= 7500.0) yield 0.0;
                 else if (grossSalary <= 10000.0) yield 175.0;
                 else yield 200.0;
             }
-            case "KARNATAKA", "KA" -> (grossSalary < 25000.0) ? 0.0 : 200.0;
+
+            case "KARNATAKA", "KA" ->
+                    (grossSalary < 25000.0) ? 0.0 : 200.0;
+
             case "TAMIL NADU", "TN" -> {
                 if (grossSalary <= 21000.0) yield 0.0;
                 else if (grossSalary <= 30000.0) yield 135.0;
                 else if (grossSalary <= 45000.0) yield 180.0;
                 else yield 208.0;
             }
-            case "GUJARAT", "GJ" -> (grossSalary < 12000.0) ? 0.0 : 200.0;
+
+            case "GUJARAT", "GJ" ->
+                    (grossSalary < 12000.0) ? 0.0 : 200.0;
+
             case "WEST BENGAL", "WB" -> {
                 if (grossSalary <= 10000.0) yield 0.0;
                 else if (grossSalary <= 15000.0) yield 110.0;
@@ -162,17 +238,29 @@ public class SalaryCalculationService {
                 else if (grossSalary <= 40000.0) yield 150.0;
                 else yield 200.0;
             }
+
             default -> (grossSalary <= 15000.0) ? 0.0 : 200.0;
         };
     }
 
-    // Task N-21: Evaluate dynamic salary formula (e.g., "Basic * 0.40")
-    public double evaluateFormulaComponent(String formulaString, double fixedAmount, Map<String, Double> contextVars) {
+    // Task N-21: Evaluate dynamic salary formula
+    public double evaluateFormulaComponent(
+            String formulaString,
+            double fixedAmount,
+            Map<String, Double> contextVars) {
+
         Map<String, BigDecimal> bdVars = new LinkedHashMap<>();
+
         if (contextVars != null) {
-            contextVars.forEach((k, v) -> bdVars.put(k, BigDecimal.valueOf(v != null ? v : 0.0)));
+            contextVars.forEach((k, v) ->
+                    bdVars.put(k, BigDecimal.valueOf(v != null ? v : 0.0)));
         }
-        return formulaEngine.evaluate(formulaString, BigDecimal.valueOf(fixedAmount), bdVars).doubleValue();
+
+        return formulaEngine.evaluate(
+                formulaString,
+                BigDecimal.valueOf(fixedAmount),
+                bdVars
+        ).doubleValue();
     }
 
     // Task N-22: Mid-month revision arrears
@@ -180,8 +268,8 @@ public class SalaryCalculationService {
             YearMonth payrollMonth,
             LocalDate revisionEffectiveDate,
             double oldMonthlyGross,
-            double newMonthlyGross
-    ) {
+            double newMonthlyGross) {
+
         return arrearsCalculationService.calculateMidMonthArrears(
                 payrollMonth,
                 revisionEffectiveDate,
@@ -191,15 +279,32 @@ public class SalaryCalculationService {
     }
 
     // LOP Deduction = (Gross / Total Working Days) * LOP Days
-    public double calculateLopDeduction(double grossSalary, int lopDays, int totalWorkingDays) {
+    public double calculateLopDeduction(
+            double grossSalary,
+            int lopDays,
+            int totalWorkingDays) {
+
         if (grossSalary <= 0.0 || lopDays <= 0 || totalWorkingDays <= 0) {
             return 0.0;
         }
-        double effectiveLop = Math.min(lopDays, totalWorkingDays);
-        return round2((grossSalary / totalWorkingDays) * effectiveLop);
+
+        int effectiveLop = Math.min(lopDays, totalWorkingDays);
+
+        BigDecimal gross = toBigDecimal(grossSalary);
+
+        BigDecimal dailySalary = gross.divide(
+                BigDecimal.valueOf(totalWorkingDays),
+                MathContext.DECIMAL128
+        );
+
+        BigDecimal lopDeduction = dailySalary.multiply(
+                BigDecimal.valueOf(effectiveLop)
+        );
+
+        return roundCurrency(lopDeduction).doubleValue();
     }
 
-    // Full breakdown from raw salary amounts (used by N-20, V-23, T-17)
+    // Full salary breakdown
     public Map<String, Object> calculateSalaryBreakdown(
             double basic,
             double hra,
@@ -208,8 +313,17 @@ public class SalaryCalculationService {
             int lopDays,
             int totalWorkingDays,
             String state) {
+
         return calculateSalaryBreakdownWithArrears(
-                basic, hra, allowances, 0.0, otherDeductions, lopDays, totalWorkingDays, state);
+                basic,
+                hra,
+                allowances,
+                0.0,
+                otherDeductions,
+                lopDays,
+                totalWorkingDays,
+                state
+        );
     }
 
     // Task N-22: Breakdown including mid-month arrears
@@ -229,17 +343,37 @@ public class SalaryCalculationService {
         double safeArrears = Math.max(0.0, arrears);
         double safeOtherDeductions = Math.max(0.0, otherDeductions);
 
-        double grossSalary = round2(calculateGrossSalary(safeBasic, safeHra, safeAllowances) + safeArrears);
+        double grossSalary = round2(
+                calculateGrossSalary(safeBasic, safeHra, safeAllowances)
+                        + safeArrears
+        );
+
         double pf = calculatePF(safeBasic);
         double esi = calculateESI(grossSalary);
         double pt = calculateProfessionalTax(grossSalary, state);
-        double lopDeduction = calculateLopDeduction(grossSalary, lopDays, totalWorkingDays);
 
-        double totalDeductions = round2(pf + esi + pt + lopDeduction + safeOtherDeductions);
-        double netSalary = calculateNetSalary(grossSalary, totalDeductions);
-        boolean zeroNetPayTriggered = (grossSalary - totalDeductions) <= 0.0 && grossSalary > 0.0;
+        double lopDeduction =
+                calculateLopDeduction(grossSalary, lopDays, totalWorkingDays);
+
+        // V-28: Add deductions using BigDecimal
+        BigDecimal totalDeductions = toBigDecimal(pf)
+                .add(toBigDecimal(esi))
+                .add(toBigDecimal(pt))
+                .add(toBigDecimal(lopDeduction))
+                .add(toBigDecimal(safeOtherDeductions));
+
+        double roundedTotalDeductions =
+                roundCurrency(totalDeductions).doubleValue();
+
+        double netSalary =
+                calculateNetSalary(grossSalary, roundedTotalDeductions);
+
+        boolean zeroNetPayTriggered =
+                (grossSalary - roundedTotalDeductions) <= 0.0
+                        && grossSalary > 0.0;
 
         Map<String, Object> result = new LinkedHashMap<>();
+
         result.put("basic", round2(safeBasic));
         result.put("hra", round2(safeHra));
         result.put("allowances", round2(safeAllowances));
@@ -251,10 +385,14 @@ public class SalaryCalculationService {
         result.put("lopDays", Math.max(0, lopDays));
         result.put("lopDeduction", lopDeduction);
         result.put("otherDeductions", round2(safeOtherDeductions));
-        result.put("totalDeductions", totalDeductions);
+        result.put("totalDeductions", roundedTotalDeductions);
         result.put("netSalary", netSalary);
         result.put("zeroNetPayTriggered", zeroNetPayTriggered);
-        result.put("state", (state == null || state.isBlank()) ? "Telangana" : state);
+        result.put(
+                "state",
+                (state == null || state.isBlank()) ? "Telangana" : state
+        );
+
         return result;
     }
 
@@ -271,24 +409,43 @@ public class SalaryCalculationService {
         double allowances = 0.0;
 
         if (structure != null && structure.getComponents() != null) {
-            for (Map.Entry<String, Double> entry : structure.getComponents().entrySet()) {
-                String key = entry.getKey() == null ? "" : entry.getKey().trim().toLowerCase();
-                double val = entry.getValue() == null ? 0.0 : Math.max(0.0, entry.getValue());
 
-                if (key.equals("basic") || key.equals("basic salary") || key.equals("basic pay")) {
+            for (Map.Entry<String, Double> entry :
+                    structure.getComponents().entrySet()) {
+
+                String key = entry.getKey() == null
+                        ? ""
+                        : entry.getKey().trim().toLowerCase();
+
+                double val = entry.getValue() == null
+                        ? 0.0
+                        : Math.max(0.0, entry.getValue());
+
+                if (key.equals("basic")
+                        || key.equals("basic salary")
+                        || key.equals("basic pay")) {
+
                     basic += val;
-                } else if (key.equals("hra") || key.contains("house rent")) {
+
+                } else if (key.equals("hra")
+                        || key.contains("house rent")) {
+
                     hra += val;
+
                 } else {
                     allowances += val;
                 }
             }
         }
 
-        return calculateSalaryBreakdown(basic, hra, allowances, otherDeductions, lopDays, totalWorkingDays, state);
-    }
-
-    private double round2(double value) {
-        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).doubleValue();
+        return calculateSalaryBreakdown(
+                basic,
+                hra,
+                allowances,
+                otherDeductions,
+                lopDays,
+                totalWorkingDays,
+                state
+        );
     }
 }
