@@ -6,9 +6,11 @@ import { usePathname } from "next/navigation";
 
 const TABS = [
   { name: "Processing", href: "/payroll" },
+  { name: "Wizard", href: "/payroll/wizard" },
   { name: "Error Log", href: "/payroll/errors" },
   { name: "Statutory Config", href: "/payroll/statutory" },
   { name: "Professional Tax", href: "/payroll/professional-tax" },
+  { name: "Discrepancy", href: "/payroll/discrepancy" },
   { name: "Draft Preview", href: "/payroll/draft" },
 ];
 
