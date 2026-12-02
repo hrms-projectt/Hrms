@@ -1,7 +1,9 @@
 package com.hrms.backend.controller;
 
+import com.hrms.backend.entity.Employee;
 import com.hrms.backend.entity.Role;
 import com.hrms.backend.entity.User;
+import com.hrms.backend.repository.EmployeeRepository;
 import com.hrms.backend.repository.RoleRepository;
 import com.hrms.backend.repository.UserRepository;
 import com.hrms.backend.security.JwtUtil;
@@ -36,6 +38,7 @@ public class AuthController {
     private final TokenBlacklistService tokenBlacklistService;
     private final RoleRepository roleRepository;
     private final EmailService emailService;
+    private final EmployeeRepository employeeRepository;
 
     @Value("${app.frontend-url:http://localhost:3000}")
     private String frontendUrl;
@@ -47,13 +50,15 @@ public class AuthController {
 
     public AuthController(JwtUtil jwtUtil, UserRepository userRepository,
                           PasswordEncoder passwordEncoder, TokenBlacklistService tokenBlacklistService,
-                          RoleRepository roleRepository, EmailService emailService) {
+                          RoleRepository roleRepository, EmailService emailService,
+                          EmployeeRepository employeeRepository) {
         this.jwtUtil = jwtUtil;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenBlacklistService = tokenBlacklistService;
         this.roleRepository = roleRepository;
         this.emailService = emailService;
+        this.employeeRepository = employeeRepository;
     }
 
     @PostMapping("/login")
@@ -68,12 +73,17 @@ public class AuthController {
             User user = userOptional.get();
             String token = jwtUtil.generateToken(user.getEmail());
 
+            Long employeeId = employeeRepository.findFirstByEmailIgnoreCase(user.getEmail())
+                    .map(Employee::getId)
+                    .orElse(null);
+
             response.put("token", token);
             Map<String, Object> userData = new HashMap<>();
             userData.put("id", user.getId());
             userData.put("email", user.getEmail());
             userData.put("role", user.getRole().getName());
             userData.put("fullName", user.getFullName());
+            userData.put("employeeId", employeeId);
             response.put("user", userData);
 
             return ResponseEntity.ok(response);
@@ -147,14 +157,12 @@ public class AuthController {
 
         String resetLink = frontendUrl + "/reset-password?token=" + token;
 
-        // Print clearly in backend console for local testing
         log.info("==========================================================");
         log.info("PASSWORD RESET REQUESTED FOR: {}", email.trim());
         log.info("RESET LINK: {}", resetLink);
         log.info("TOKEN (expires in 15 mins): {}", token);
         log.info("==========================================================");
 
-        // Trigger EmailService (uses local mock mode until AWS SES is configured)
         String templateData = "{\"resetLink\":\"" + resetLink + "\"}";
         emailService.sendTemplatedEmail(email.trim(), "PasswordResetTemplate", templateData);
 

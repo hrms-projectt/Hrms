@@ -75,6 +75,17 @@ public class PayrollWorkflowController {
                     .body(Map.of("message", "Invalid status. Use: DRAFT, PROCESSING, APPROVED, LOCKED"));
         }
 
+        if ((targetStatus == BatchStatus.APPROVED || targetStatus == BatchStatus.LOCKED)
+                && authentication != null) {
+            boolean canApproveOrLock = authentication.getAuthorities().stream()
+                    .anyMatch(a -> "ROLE_FINANCE_ADMIN".equals(a.getAuthority())
+                            || "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
+            if (!canApproveOrLock) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("message", "Only FINANCE_ADMIN or SUPER_ADMIN can approve or lock payroll batches"));
+            }
+        }
+
         String actor = resolveActor(authentication, request.get("performedBy"));
         PayrollBatch updated = payrollBatchService.transitionStatus(batchId, targetStatus, actor);
         return ResponseEntity.ok(updated);

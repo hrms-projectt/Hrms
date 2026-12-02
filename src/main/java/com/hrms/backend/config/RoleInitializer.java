@@ -18,6 +18,8 @@ public class RoleInitializer implements CommandLineRunner {
     public void run(String... args) {
         createRoleIfNotFound("SUPER_ADMIN");
         createRoleIfNotFound("HR_ADMIN");
+        createRoleIfNotFound("FINANCE_ADMIN");
+        createRoleIfNotFound("MANAGER");
         createRoleIfNotFound("EMPLOYEE");
     }
 

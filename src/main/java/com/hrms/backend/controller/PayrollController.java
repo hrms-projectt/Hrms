@@ -68,8 +68,9 @@ public class PayrollController {
     }
 
     @GetMapping("/components")
-    public ResponseEntity<List<SalaryComponent>> getAllComponents() {
-        return ResponseEntity.ok(componentRepository.findAll());
+    public ResponseEntity<?> getAllComponents() {
+        List<SalaryComponent> components = componentRepository.findAll();
+        return ResponseEntity.ok(components);
     }
 
     @PostMapping("/structure")
@@ -97,26 +98,22 @@ public class PayrollController {
     }
 
     @GetMapping("/structure")
-    public ResponseEntity<List<SalaryStructure>> getAllStructures() {
-        return ResponseEntity.ok(structureRepository.findAll());
+    public ResponseEntity<?> getAllStructures() {
+        List<SalaryStructure> structures = structureRepository.findAll();
+        return ResponseEntity.ok(structures);
     }
 
     @PostMapping("/process/{month}")
     public ResponseEntity<?> processPayroll(@PathVariable String month) {
-        List<Payroll> results = payrollService.processMonthlyPayroll(month);
-        return ResponseEntity.ok(Map.of(
-                "message", "Payroll processed in Draft status for " + month,
-                "totalEmployeesProcessed", results.size(),
-                "records", results
-        ));
+        return ResponseEntity.ok(payrollService.processMonthlyPayrollWithSummary(month));
     }
 
     @GetMapping("/draft/{month}")
-    public ResponseEntity<List<Payroll>> getDraftPayrolls(@PathVariable String month) {
-        return ResponseEntity.ok(payrollRepository.findByPayrollMonth(month));
+    public ResponseEntity<?> getDraftPayrolls(@PathVariable String month) {
+        List<Payroll> drafts = payrollRepository.findByPayrollMonth(month);
+        return ResponseEntity.ok(drafts);
     }
 
-    // Tasks T-15 & N-26: Manual Override with Field-Level Audit Logging (previous_value -> new_value)
     @PutMapping("/{id}/adjust")
     public ResponseEntity<?> manualAdjustment(@PathVariable Long id,
                                               @RequestBody Map<String, Double> adjustments,
@@ -145,7 +142,6 @@ public class PayrollController {
                 "Adjusted Gross=" + newGross + ", Deductions=" + newDeductions + ", Net=" + newNet
         ));
 
-        // Task N-26: Granular previous_value -> new_value audit trail
         payrollAuditService.logChange(payroll.getId(), null, payroll.getEmployeeId(),
                 payroll.getPayrollMonth(), "grossSalary", oldGross, newGross, actor, "Manual payroll adjustment");
         payrollAuditService.logChange(payroll.getId(), null, payroll.getEmployeeId(),
@@ -156,21 +152,18 @@ public class PayrollController {
         return ResponseEntity.ok(updated);
     }
 
-    // Task N-26: View field-level audit logs for a month
     @GetMapping("/audit-logs/{month}")
-    public ResponseEntity<List<PayrollAuditLog>> getPayrollAuditLogs(@PathVariable String month) {
-        return ResponseEntity.ok(payrollAuditLogRepository.findByPayrollMonthOrderByChangedAtDesc(month));
+    public ResponseEntity<?> getPayrollAuditLogs(@PathVariable String month) {
+        List<PayrollAuditLog> logs = payrollAuditLogRepository.findByPayrollMonthOrderByChangedAtDesc(month);
+        return ResponseEntity.ok(logs);
     }
 
-    // Task N-28: Pre-lock reconciliation report (Payroll Gross vs Structure/Attendance Gross)
     @GetMapping("/reconcile/{month}")
     public ResponseEntity<ReconciliationReportDto> reconcilePayroll(@PathVariable String month) {
         return ResponseEntity.ok(payrollReconciliationService.reconcileMonth(month));
     }
 
-    // Task N-21: Evaluate dynamic salary formula (e.g., "Basic * 0.40")
     @PostMapping("/evaluate-formula")
-    @SuppressWarnings("unchecked")
     public ResponseEntity<?> evaluateFormula(@RequestBody Map<String, Object> body) {
         String formula = body.get("formula") != null ? body.get("formula").toString() : null;
         BigDecimal fixedAmount = body.get("fixedAmount") != null
@@ -190,7 +183,6 @@ public class PayrollController {
         return ResponseEntity.ok(Map.of("formula", formula != null ? formula : "", "result", result));
     }
 
-    // Task N-22: Calculate mid-month salary revision arrears
     @PostMapping("/calculate-arrears")
     public ResponseEntity<?> calculateArrears(@RequestBody Map<String, Object> body) {
         YearMonth month = YearMonth.parse(body.get("payrollMonth").toString());
