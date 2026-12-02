@@ -1,6 +1,6 @@
 "use client";
 
-// S-18  Statutory configuration (PF % and ESI thresholds)
+// S-18 / S-26  Statutory configuration (PF % and ESI thresholds, with effective date)
 //   GET /payroll/statutory-config   -> load the current values
 //   PUT /payroll/statutory-config   -> save
 
@@ -28,6 +28,7 @@ export default function StatutoryConfigPage() {
     pfPercent: String(DEFAULT_STATUTORY.pfPercent),
     esiPercent: String(DEFAULT_STATUTORY.esiPercent),
     esiGrossThreshold: String(DEFAULT_STATUTORY.esiGrossThreshold),
+    effectiveFrom: "",
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -55,6 +56,7 @@ export default function StatutoryConfigPage() {
           pfPercent: String(c.pfPercent),
           esiPercent: String(c.esiPercent),
           esiGrossThreshold: String(c.esiGrossThreshold),
+          effectiveFrom: c.effectiveFrom || "",
         });
       } catch (err) {
         if (isMissingApi(err)) setApiMissing(true);
@@ -169,6 +171,17 @@ export default function StatutoryConfigPage() {
                 onChange={change("esiGrossThreshold")} className={inputClass} />
               <p className="mt-1.5 text-xs text-slate-500">Standard rule: 21000</p>
             </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="eff" className="mb-1.5 block text-sm font-medium text-slate-300">
+                Effective from (date, optional)
+              </label>
+              <input id="eff" type="date" value={form.effectiveFrom}
+                onChange={change("effectiveFrom")} className={inputClass} />
+              <p className="mt-1.5 text-xs text-slate-500">
+                The new PF / ESI values apply to payroll from this date. Leave empty to apply from now.
+              </p>
+            </div>
           </div>
         )}
 
@@ -203,6 +216,7 @@ export default function StatutoryConfigPage() {
                 pfPercent: String(DEFAULT_STATUTORY.pfPercent),
                 esiPercent: String(DEFAULT_STATUTORY.esiPercent),
                 esiGrossThreshold: String(DEFAULT_STATUTORY.esiGrossThreshold),
+                effectiveFrom: "",
               });
             }}
             className="rounded-full bg-white/5 px-5 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/10"

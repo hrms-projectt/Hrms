@@ -1,0 +1,261 @@
+package com.hrms.backend.service;
+
+import com.hrms.backend.entity.Employee;
+import com.hrms.backend.entity.Payroll;
+import com.hrms.backend.entity.PayrollItem;
+import com.hrms.backend.entity.StatutoryConfig;
+import com.hrms.backend.repository.EmployeeRepository;
+import com.hrms.backend.repository.PayrollRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Service
+public class PayslipService {
+
+    public record PayslipSummaryItem(
+            Long id,
+            String month,
+            Double grossSalary,
+            Double totalDeductions,
+            Double netSalary,
+            LocalDateTime generatedAt
+    ) {}
+
+    public record SalaryLineItem(
+            String name,
+            Double amount
+    ) {}
+
+    private final PayrollRepository payrollRepository;
+    private final EmployeeRepository employeeRepository;
+    private final StatutoryConfigService statutoryConfigService;
+
+    public PayslipService(PayrollRepository payrollRepository,
+                          EmployeeRepository employeeRepository,
+                          StatutoryConfigService statutoryConfigService) {
+        this.payrollRepository = payrollRepository;
+        this.employeeRepository = employeeRepository;
+        this.statutoryConfigService = statutoryConfigService;
+    }
+
+    public List<PayslipSummaryItem> getPayslipList(Long requestedEmployeeId, Authentication auth) {
+        Long targetEmployeeId = resolveAuthorizedEmployeeId(requestedEmployeeId, auth);
+
+        List<Payroll> all = payrollRepository.findByEmployeeIdOrderByPayrollMonthDescIdDesc(targetEmployeeId);
+        Map<String, Payroll> latestByMonth = deduplicateByMonth(all);
+
+        List<PayslipSummaryItem> result = new ArrayList<>();
+        for (Payroll p : latestByMonth.values()) {
+            result.add(new PayslipSummaryItem(
+                    p.getId(),
+                    p.getPayrollMonth(),
+                    round2(p.getGrossSalary()),
+                    round2(p.getTotalDeductions()),
+                    round2(p.getNetSalary()),
+                    p.getProcessedAt()
+            ));
+        }
+        return result;
+    }
+
+    public Map<String, Object> getPayslipDetail(Long payslipId, Authentication auth) {
+        Payroll payroll = payrollRepository.findById(payslipId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Payslip not found with id: " + payslipId));
+
+        assertCanAccessEmployee(payroll.getEmployeeId(), auth);
+
+        List<SalaryLineItem> earnings = new ArrayList<>();
+        List<SalaryLineItem> deductions = new ArrayList<>();
+
+        if (payroll.getItems() != null) {
+            for (PayrollItem item : payroll.getItems()) {
+                SalaryLineItem line = new SalaryLineItem(item.getComponentName(), round2(item.getAmount()));
+                if ("EARNING".equalsIgnoreCase(item.getComponentType())) {
+                    earnings.add(line);
+                } else if ("DEDUCTION".equalsIgnoreCase(item.getComponentType())) {
+                    deductions.add(line);
+                }
+            }
+        }
+
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("id", payroll.getId());
+        detail.put("month", payroll.getPayrollMonth());
+        detail.put("employeeId", payroll.getEmployeeId());
+        detail.put("employeeName", payroll.getEmployeeName());
+        detail.put("grossSalary", round2(payroll.getGrossSalary()));
+        detail.put("totalDeductions", round2(payroll.getTotalDeductions()));
+        detail.put("netSalary", round2(payroll.getNetSalary()));
+        detail.put("earnings", earnings);
+        detail.put("deductions", deductions);
+        return detail;
+    }
+
+    public Map<String, Object> getYtdSummary(Long requestedEmployeeId, String financialYear, Authentication auth) {
+        Long targetEmployeeId = resolveAuthorizedEmployeeId(requestedEmployeeId, auth);
+
+        String fy = (financialYear == null || financialYear.isBlank())
+                ? currentIndianFinancialYear()
+                : financialYear.trim();
+
+        int startYear = parseFinancialYearStart(fy);
+        String fyStartMonth = startYear + "-04";
+        String fyEndMonth = (startYear + 1) + "-03";
+
+        List<Payroll> all = payrollRepository.findByEmployeeIdOrderByPayrollMonthDescIdDesc(targetEmployeeId);
+        Map<String, Payroll> latestByMonth = deduplicateByMonth(all);
+
+        int monthsProcessed = 0;
+        double ytdGross = 0.0;
+        double ytdTax = 0.0;
+        double ytdPf = 0.0;
+        double ytdEsi = 0.0;
+
+        for (Payroll p : latestByMonth.values()) {
+            String m = p.getPayrollMonth();
+            if (m == null || m.compareTo(fyStartMonth) < 0 || m.compareTo(fyEndMonth) > 0) {
+                continue;
+            }
+            monthsProcessed++;
+            ytdGross += safeDouble(p.getGrossSalary());
+
+            if (p.getItems() != null) {
+                for (PayrollItem item : p.getItems()) {
+                    if (!"DEDUCTION".equalsIgnoreCase(item.getComponentType()) || item.getComponentName() == null) {
+                        continue;
+                    }
+                    String name = item.getComponentName().toLowerCase(Locale.ROOT);
+                    double amt = safeDouble(item.getAmount());
+
+                    if (name.contains("pf") || name.contains("provident")) {
+                        ytdPf += amt;
+                    } else if (name.contains("esi")) {
+                        ytdEsi += amt;
+                    } else if (name.contains("tax") || name.contains("tds")) {
+                        ytdTax += amt;
+                    }
+                }
+            }
+        }
+
+        StatutoryConfig config = statutoryConfigService.getActiveConfig(LocalDate.now());
+        double pfCeiling = config.getPfWageCeiling() != null ? config.getPfWageCeiling().doubleValue() : 15000.0;
+        double pfPercent = config.getPfPercent() != null ? config.getPfPercent().doubleValue() : 12.0;
+        double annualPfLimit = round2(pfCeiling * (pfPercent / 100.0) * 12.0);
+
+        double esiThreshold = config.getEsiGrossThreshold() != null ? config.getEsiGrossThreshold().doubleValue() : 21000.0;
+        double esiPercent = config.getEsiPercent() != null ? config.getEsiPercent().doubleValue() : 1.75;
+        double avgMonthlyGross = monthsProcessed > 0 ? (ytdGross / monthsProcessed) : 0.0;
+        double annualEsiLimit = (ytdEsi > 0.0 || (monthsProcessed > 0 && avgMonthlyGross <= esiThreshold))
+                ? round2(esiThreshold * (esiPercent / 100.0) * 12.0)
+                : 0.0;
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("financialYear", fy);
+        summary.put("monthsProcessed", monthsProcessed);
+        summary.put("ytdGross", round2(ytdGross));
+        summary.put("ytdTax", round2(ytdTax));
+        summary.put("ytdPf", round2(ytdPf));
+        summary.put("ytdEsi", round2(ytdEsi));
+        summary.put("annualPfLimit", annualPfLimit);
+        summary.put("annualEsiLimit", annualEsiLimit);
+        return summary;
+    }
+
+    private Long resolveAuthorizedEmployeeId(Long requestedEmployeeId, Authentication auth) {
+        if (isPrivileged(auth)) {
+            if (requestedEmployeeId != null) {
+                return requestedEmployeeId;
+            }
+            return findLoggedInEmployee(auth)
+                    .map(Employee::getId)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST, "employeeId query parameter is required"));
+        }
+
+        Employee self = findLoggedInEmployee(auth)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "No employee profile is linked to your account"));
+
+        if (requestedEmployeeId != null && !requestedEmployeeId.equals(self.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "You are only allowed to view your own payslips");
+        }
+        return self.getId();
+    }
+
+    private void assertCanAccessEmployee(Long targetEmployeeId, Authentication auth) {
+        if (isPrivileged(auth)) {
+            return;
+        }
+        Employee self = findLoggedInEmployee(auth)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "No employee profile is linked to your account"));
+
+        if (!self.getId().equals(targetEmployeeId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "You are only allowed to view your own payslips");
+        }
+    }
+
+    private boolean isPrivileged(Authentication auth) {
+        if (auth == null || auth.getAuthorities() == null) {
+            return false;
+        }
+        return auth.getAuthorities().stream().anyMatch(a -> {
+            String role = a.getAuthority();
+            return "ROLE_HR_ADMIN".equals(role)
+                    || "ROLE_FINANCE_ADMIN".equals(role)
+                    || "ROLE_SUPER_ADMIN".equals(role);
+        });
+    }
+
+    private Optional<Employee> findLoggedInEmployee(Authentication auth) {
+        if (auth == null || auth.getName() == null || auth.getName().isBlank()) {
+            return Optional.empty();
+        }
+        return employeeRepository.findFirstByEmailIgnoreCase(auth.getName());
+    }
+
+    private Map<String, Payroll> deduplicateByMonth(List<Payroll> sortedPayrolls) {
+        Map<String, Payroll> latestByMonth = new LinkedHashMap<>();
+        for (Payroll p : sortedPayrolls) {
+            if (p.getPayrollMonth() != null) {
+                latestByMonth.putIfAbsent(p.getPayrollMonth(), p);
+            }
+        }
+        return latestByMonth;
+    }
+
+    private int parseFinancialYearStart(String fy) {
+        try {
+            String[] parts = fy.split("-");
+            return Integer.parseInt(parts[0].trim());
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Invalid financialYear format. Expected YYYY-YY (e.g., 2026-27)");
+        }
+    }
+
+    private String currentIndianFinancialYear() {
+        LocalDate now = LocalDate.now();
+        int startYear = (now.getMonthValue() >= 4) ? now.getYear() : now.getYear() - 1;
+        return startYear + "-" + String.format("%02d", (startYear + 1) % 100);
+    }
+
+    private double safeDouble(Double value) {
+        return value != null ? value : 0.0;
+    }
+
+    private double round2(Double value) {
+        return BigDecimal.valueOf(safeDouble(value)).setScale(2, RoundingMode.HALF_UP).doubleValue();
+    }
+}

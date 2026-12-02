@@ -62,6 +62,12 @@ export const ENDPOINTS = {
   payrollBatchApprove: (id) => `/api/v1/payroll/batches/${id}/approve`, // PUT
   payrollBatchLock: (id) => `/api/v1/payroll/batches/${id}/lock`, // PUT
 
+  // N-21 .. N-28 (Naresh, on main)
+  payrollReconcile: (month) => `/api/v1/payroll/reconcile/${month}`, // GET  (S-23)
+  payrollAuditLogs: (month) => `/api/v1/payroll/audit-logs/${month}`, // GET
+  evaluateFormula: "/api/v1/payroll/evaluate-formula", // POST (S-21)
+  calculateArrears: "/api/v1/payroll/calculate-arrears", // POST
+
   // Dashboard
   //employees: "/api/employees",
    employees: "/api/v1/employees",

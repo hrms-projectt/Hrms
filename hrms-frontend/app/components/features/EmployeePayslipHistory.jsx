@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import Alert from "./Alert.jsx";
+import SecureDocumentPreview from "./SecureDocumentPreview.jsx";
+import { useToast } from "./ToastProvider.jsx";
 import {
   getPayslips,
   getPayslipPdfUrl,
@@ -12,12 +13,6 @@ import { callApi } from "../../../services/features/utils/callApi.js";
 import { getErrorMessage } from "../../../services/features/utils/getErrorMessage.js";
 import { formatMoney } from "../../../services/features/utils/salaryHelpers.js";
 import { formatPeriod } from "../../../services/features/utils/payrollDraftHelpers.js";
-
-// react-pdf only works in the browser, so it is loaded on demand (ssr: false)
-const PayslipPDFViewer = dynamic(() => import("./PayslipPDFViewer.jsx"), {
-  ssr: false,
-  loading: () => null,
-});
 
 const isMissing = (message) => /no static resource|not found|404/i.test(String(message));
 
@@ -29,7 +24,8 @@ export default function EmployeePayslipHistory({ employeeId }) {
   const [error, setError] = useState("");
   const [notReady, setNotReady] = useState(false);
   const [busyId, setBusyId] = useState(null);
-  const [viewer, setViewer] = useState(null); // { url, title, fileName }
+  const [viewer, setViewer] = useState(null); // { id, title, fileName }  (T-25: the file is loaded by SecureDocumentPreview)
+  const toast = useToast();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,27 +48,12 @@ export default function EmployeePayslipHistory({ employeeId }) {
     else setLoading(false);
   }, [employeeId, load]);
 
-  // free the temporary blob: URL when the modal closes
-  const closeViewer = useCallback(() => {
-    setViewer((v) => {
-      if (v?.url) URL.revokeObjectURL(v.url);
-      return null;
-    });
-  }, []);
+  const closeViewer = useCallback(() => setViewer(null), []);
 
   const fileNameOf = (p) => `payslip-${p.month || p.id}.pdf`;
 
-  const openPdf = async (p) => {
-    setBusyId(`view-${p.id}`);
-    setError("");
-    try {
-      const url = await getPayslipPdfUrl(p.id);
-      setViewer({ url, title: `Payslip - ${formatPeriod(p.month)}`, fileName: fileNameOf(p) });
-    } catch (e) {
-      setError(e.message || "Could not open the payslip.");
-    }
-    setBusyId(null);
-  };
+  const openPdf = (p) =>
+    setViewer({ id: p.id, title: `Payslip - ${formatPeriod(p.month)}`, fileName: fileNameOf(p) });
 
   const download = async (p) => {
     setBusyId(`dl-${p.id}`);
@@ -86,8 +67,10 @@ export default function EmployeePayslipHistory({ employeeId }) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast.success("Payslip downloaded");
     } catch (e) {
       setError(e.message || "Could not download the payslip.");
+      toast.error(e.message || "Could not download the payslip.");
     }
     setBusyId(null);
   };
@@ -170,8 +153,8 @@ export default function EmployeePayslipHistory({ employeeId }) {
       </div>
 
       {viewer && (
-        <PayslipPDFViewer
-          url={viewer.url}
+        <SecureDocumentPreview
+          load={() => getPayslipPdfUrl(viewer.id)}
           title={viewer.title}
           fileName={viewer.fileName}
           onClose={closeViewer}

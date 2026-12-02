@@ -5,6 +5,7 @@ import { ENDPOINTS } from "./endpoints";
 import { normalizeRecord } from "./payrollService";
 
 const num = (v) => (v === null || v === undefined || v === "" ? 0 : Number(v));
+const dateOnly = (v) => (v ? String(v).slice(0, 10) : "");
 const list = (d, ...keys) => {
   if (Array.isArray(d)) return d;
   for (const k of keys) if (Array.isArray(d?.[k])) return d[k];
@@ -70,6 +71,7 @@ export const getProcessErrors = async (month) =>
 export const DEFAULT_STATUTORY = { pfPercent: 12, esiPercent: 1.75, esiGrossThreshold: 21000 };
 
 const normalizeStatutory = (d) => ({
+  effectiveFrom: dateOnly(d?.effectiveFrom ?? d?.effectiveDate ?? d?.validFrom),
   pfPercent: num(d?.pfPercent ?? d?.pfRate ?? DEFAULT_STATUTORY.pfPercent),
   esiPercent: num(d?.esiPercent ?? d?.esiRate ?? DEFAULT_STATUTORY.esiPercent),
   esiGrossThreshold: num(
@@ -90,6 +92,7 @@ export const saveStatutoryConfig = async (cfg) =>
         pfPercent: Number(cfg.pfPercent),
         esiPercent: Number(cfg.esiPercent),
         esiGrossThreshold: Number(cfg.esiGrossThreshold),
+        ...(cfg.effectiveFrom ? { effectiveFrom: cfg.effectiveFrom } : {}),
       }),
     })
   );
@@ -98,6 +101,8 @@ export const saveStatutoryConfig = async (cfg) =>
 
 const normalizeSlab = (s) => ({
   id: s.id,
+  effectiveFrom: dateOnly(s.effectiveFrom ?? s.effectiveDate ?? s.validFrom),
+  effectiveTo: dateOnly(s.effectiveTo ?? s.validTo),
   state: s.state || "",
   minSalary: num(s.minSalary ?? s.fromAmount),
   maxSalary:
@@ -113,6 +118,8 @@ export const getPtSlabs = async () =>
 
 const slabBody = (s) =>
   JSON.stringify({
+    ...(s.effectiveFrom ? { effectiveFrom: s.effectiveFrom } : {}),
+    ...(s.effectiveTo ? { effectiveTo: s.effectiveTo } : {}),
     state: s.state.trim(),
     minSalary: Number(s.minSalary),
     maxSalary: s.maxSalary === "" || s.maxSalary === null ? null : Number(s.maxSalary),

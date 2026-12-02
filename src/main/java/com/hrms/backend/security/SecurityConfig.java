@@ -5,6 +5,7 @@ import java.util.Arrays;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -18,6 +19,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
 
     private final JwtRequestFilter jwtRequestFilter;
@@ -47,7 +49,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http) throws Exception { 
+    SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(csrf -> csrf.disable())
@@ -58,7 +60,7 @@ public class SecurityConfig {
                 .requestMatchers("/uploads/**").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/organizations").permitAll()
-                
+
                 // Task N-6: Public access for recruitment endpoints
                 .requestMatchers(HttpMethod.GET, "/api/v1/recruitment/job-openings").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/recruitment/candidates").permitAll()
@@ -66,6 +68,22 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/v1/attendance/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/employees/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/employees").permitAll()
+
+                // Payroll & Payslip RBAC (FINANCE_ADMIN, HR_ADMIN, SUPER_ADMIN)
+                .requestMatchers(HttpMethod.PUT, "/api/v1/payroll/batches/*/approve", "/api/v1/payroll/batches/*/lock")
+                    .hasAnyRole("FINANCE_ADMIN", "SUPER_ADMIN")
+                .requestMatchers(
+                        "/api/v1/payroll/draft/**",
+                        "/api/v1/payroll/*/adjust",
+                        "/api/v1/payroll/batches",
+                        "/api/v1/payroll/batches/**",
+                        "/api/v1/payroll/reconcile/**",
+                        "/api/v1/payroll/audit-logs/**",
+                        "/api/v1/payroll/process/**"
+                ).hasAnyRole("HR_ADMIN", "FINANCE_ADMIN", "SUPER_ADMIN")
+                .requestMatchers("/api/v1/payslips", "/api/v1/payslips/**")
+                    .hasAnyRole("EMPLOYEE", "MANAGER", "HR_ADMIN", "FINANCE_ADMIN", "SUPER_ADMIN")
+
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtRequestFilter, UsernamePasswordAuthenticationFilter.class);
@@ -74,17 +92,17 @@ public class SecurityConfig {
     }
 
     @Bean
-    PasswordEncoder passwordEncoder() { 
+    PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
-    CorsConfigurationSource corsConfigurationSource() { 
+    CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList("http://localhost:3000"));
+        configuration.setAllowedOrigins(Arrays.asList("http://localhost:3000", "http://localhost:5173"));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type"));
-        
+
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
