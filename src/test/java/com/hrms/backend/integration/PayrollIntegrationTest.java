@@ -1,4 +1,3 @@
-
 package com.hrms.backend.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,6 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +61,9 @@ class PayrollIntegrationTest {
     @Autowired
     private PayrollBatchRepository payrollBatchRepository;
 
+    @PersistenceContext
+    private EntityManager entityManager;
+
     @Test
     void testPayrollProcessingWithFiveEmployees() throws Exception {
 
@@ -80,7 +85,7 @@ class PayrollIntegrationTest {
         structure.setComponents(components);
         salaryStructureRepository.save(structure);
 
-        // 3. Create five active dummy employees
+        // 3. Create five active dummy employees with valid bank and PAN details
         for (int i = 1; i <= 5; i++) {
 
             Employee employee = new Employee();
@@ -90,6 +95,8 @@ class PayrollIntegrationTest {
             employee.setStatus("ACTIVE");
             employee.setDesignation("V25 Test Engineer");
             employee.setState("Telangana");
+            employee.setBankAccountNumber("1234567890" + i);
+            employee.setPanNumber("ABCDE123" + i + "F");
             employee.setOrganization(organization);
 
             employeeRepository.save(employee);
@@ -99,6 +106,10 @@ class PayrollIntegrationTest {
         mockMvc.perform(post("/api/v1/payroll/process/2026-11"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalEmployeesProcessed").value(5));
+
+        // Clear L1 cache so JPA loads JDBC batch-inserted payroll_items from H2
+        entityManager.flush();
+        entityManager.clear();
 
         // 5. Verify five payroll records were created
         List<Payroll> payrolls =
