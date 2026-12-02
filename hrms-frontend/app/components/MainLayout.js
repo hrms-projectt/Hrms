@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import { poppins } from "./fonts";
+import { ToastProvider } from "./features/ToastProvider.jsx";
 
 export default function MainLayout({ children }) {
   const router = useRouter();
@@ -20,13 +21,14 @@ export default function MainLayout({ children }) {
   if (!allowed) return null;
 
   return (
+    <ToastProvider>
     <div
       className={`${poppins.className} themed relative min-h-screen overflow-x-hidden bg-[#0b1020] text-slate-200`}
     >
       <style>{`
         @keyframes pageFade {
           from { opacity: 0; transform: translateY(12px); }
-          to   { opacity: 1; transform: none; }
+          to   { opacity: 1; transform: translateY(0); }
         }
         .page-fade { animation: pageFade 0.5s ease-out both; }
       `}</style>
@@ -41,5 +43,6 @@ export default function MainLayout({ children }) {
         <main className="page-fade p-4 md:p-8">{children}</main>
       </div>
     </div>
+    </ToastProvider>
   );
 }
