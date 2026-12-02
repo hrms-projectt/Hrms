@@ -45,3 +45,4 @@ target/
 *.pem.txt
 
 uploads/
+src/main/resources/application-loadtest.properties
