@@ -11,9 +11,14 @@ variable "execution_role_name" {
   type        = string
   default     = ""
 }
-variable "account_id" {
+variable "extra_secret_names" {
+  description = "Secrets created outside this module that the app may also read (names after hrms/<env>/)."
+  type        = list(string)
+  default     = ["sentry-dsn"]
+}
+variable "region" {
   type    = string
-  default = ""
+  default = "ap-south-1"
 }
 variable "tags" {
   type    = map(string)

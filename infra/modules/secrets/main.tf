@@ -5,7 +5,21 @@ resource "aws_secretsmanager_secret" "this" {
   tags                    = var.tags
 }
 
+data "aws_caller_identity" "current" {}
+
+locals {
+  # Secrets Terraform creates, by exact ARN.
+  managed_arns = [for s in aws_secretsmanager_secret.this : s.arn]
+  # Secrets owned by someone else (e.g. Hemant's Sentry key). The six characters
+  # at the end of a secret ARN are random, so they are matched with ?????? .
+  extra_arns = [
+    for n in var.extra_secret_names :
+    "arn:aws:secretsmanager:${var.region}:${data.aws_caller_identity.current.account_id}:secret:hrms/${var.env}/${n}-??????"
+  ]
+}
+
 # Read access for the ECS execution role (created in R-4). Skipped while the role name is empty.
+# Exact secrets only: no wildcard, so other secrets under hrms/<env>/ stay unreadable.
 resource "aws_iam_policy" "read_secrets" {
   count = var.execution_role_name == "" ? 0 : 1
   name  = "hrms-${var.env}-read-secrets"
@@ -15,7 +29,7 @@ resource "aws_iam_policy" "read_secrets" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["secretsmanager:GetSecretValue"]
-      Resource = "arn:aws:secretsmanager:ap-south-1:${var.account_id}:secret:hrms/${var.env}/*"
+      Resource = concat(local.managed_arns, local.extra_arns)
     }]
   })
 }
