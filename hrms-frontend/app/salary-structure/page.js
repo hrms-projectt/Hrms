@@ -127,7 +127,8 @@ export default function SalaryStructurePage() {
       // 2) the salary structure of the designation  { "Basic Salary": 18000, ... }
       const components = {};
       rows.forEach((r) => {
-        components[r.name.trim()] = amountOf(r);
+  if (r.type === "EARNING") components[r.name.trim()] = amountOf(r);
+});
       });
       await createSalaryStructure({
         designation: designation.trim(),
