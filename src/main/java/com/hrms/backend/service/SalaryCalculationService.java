@@ -124,8 +124,11 @@ public class SalaryCalculationService {
             }
         }
 
-        double pfWage = Math.min(basicSalary, ceiling);
-        return round2(pfWage * pfRate);
+        // V-36: Calculate PF using BigDecimal and HALF_UP rounding
+        BigDecimal pfWage = BigDecimal.valueOf(Math.min(basicSalary, ceiling));
+        BigDecimal pfAmount = pfWage.multiply(BigDecimal.valueOf(pfRate));
+
+        return roundCurrency(pfAmount).doubleValue();
     }
 
     // Tasks N-17 & N-27: ESI using live DB StatutoryConfig
@@ -159,7 +162,11 @@ public class SalaryCalculationService {
             return 0.0;
         }
 
-        return round2(grossSalary * esiRate);
+        // V-36: Calculate ESI using BigDecimal and HALF_UP rounding
+        BigDecimal esiAmount = BigDecimal.valueOf(grossSalary)
+                .multiply(BigDecimal.valueOf(esiRate));
+
+        return roundCurrency(esiAmount).doubleValue();
     }
 
     // Tasks N-17 & N-27: Reads effective DB PT slabs first;
@@ -343,10 +350,12 @@ public class SalaryCalculationService {
         double safeArrears = Math.max(0.0, arrears);
         double safeOtherDeductions = Math.max(0.0, otherDeductions);
 
-        double grossSalary = round2(
-                calculateGrossSalary(safeBasic, safeHra, safeAllowances)
-                        + safeArrears
-        );
+        // V-36: Add arrears to gross salary using BigDecimal
+        BigDecimal grossWithArrears =
+                BigDecimal.valueOf(calculateGrossSalary(safeBasic, safeHra, safeAllowances))
+                        .add(BigDecimal.valueOf(safeArrears));
+
+        double grossSalary = roundCurrency(grossWithArrears).doubleValue();
 
         double pf = calculatePF(safeBasic);
         double esi = calculateESI(grossSalary);
@@ -404,9 +413,10 @@ public class SalaryCalculationService {
             double otherDeductions,
             String state) {
 
-        double basic = 0.0;
-        double hra = 0.0;
-        double allowances = 0.0;
+        // V-36: Accumulate salary components using BigDecimal
+        BigDecimal basic = BigDecimal.ZERO;
+        BigDecimal hra = BigDecimal.ZERO;
+        BigDecimal allowances = BigDecimal.ZERO;
 
         if (structure != null && structure.getComponents() != null) {
 
@@ -425,23 +435,23 @@ public class SalaryCalculationService {
                         || key.equals("basic salary")
                         || key.equals("basic pay")) {
 
-                    basic += val;
+                    basic = basic.add(BigDecimal.valueOf(val));
 
                 } else if (key.equals("hra")
                         || key.contains("house rent")) {
 
-                    hra += val;
+                    hra = hra.add(BigDecimal.valueOf(val));
 
                 } else {
-                    allowances += val;
+                    allowances = allowances.add(BigDecimal.valueOf(val));
                 }
             }
         }
 
         return calculateSalaryBreakdown(
-                basic,
-                hra,
-                allowances,
+                basic.doubleValue(),
+                hra.doubleValue(),
+                allowances.doubleValue(),
                 otherDeductions,
                 lopDays,
                 totalWorkingDays,

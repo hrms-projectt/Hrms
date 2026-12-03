@@ -1,11 +1,12 @@
 package com.hrms.backend.service;
 
-import com.hrms.backend.entity.Attendance;
-import com.hrms.backend.entity.Shift;
-import org.springframework.stereotype.Service;
-
 import java.time.Duration;
 import java.time.LocalTime;
+
+import org.springframework.stereotype.Service;
+
+import com.hrms.backend.entity.Attendance;
+import com.hrms.backend.entity.Shift;
 
 @Service
 public class AttendanceCalculationService {

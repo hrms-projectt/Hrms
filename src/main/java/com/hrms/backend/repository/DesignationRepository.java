@@ -1,8 +1,8 @@
 package com.hrms.backend.repository;
 
-import com.hrms.backend.entity.Designation;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
+
+import com.hrms.backend.entity.Designation;
 
 
 public interface DesignationRepository extends JpaRepository<Designation, Long> {

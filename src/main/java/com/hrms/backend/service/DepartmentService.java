@@ -1,7 +1,8 @@
 package com.hrms.backend.service;
 
-import com.hrms.backend.entity.Department;
 import java.util.List;
+
+import com.hrms.backend.entity.Department;
 
 public interface DepartmentService {
     Department saveDepartment(Department department);

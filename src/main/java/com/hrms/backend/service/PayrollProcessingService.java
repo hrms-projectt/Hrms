@@ -1,19 +1,27 @@
 
 package com.hrms.backend.service;
 
-import com.hrms.backend.entity.*;
-import com.hrms.backend.exception.PayrollValidationException;
-import com.hrms.backend.repository.*;
-import com.hrms.backend.service.PayrollBulkInsertService.PayrollItemRow;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.util.*;
+import com.hrms.backend.entity.Employee;
+import com.hrms.backend.entity.Payroll;
+import com.hrms.backend.entity.PayrollBatch;
+import com.hrms.backend.entity.SalaryStructure;
+import com.hrms.backend.exception.PayrollValidationException;
+import com.hrms.backend.repository.EmployeeRepository;
+import com.hrms.backend.repository.PayrollBatchRepository;
+import com.hrms.backend.repository.PayrollRepository;
+import com.hrms.backend.repository.SalaryStructureRepository;
+import com.hrms.backend.service.PayrollBulkInsertService.PayrollItemRow;
 
 @Service
 public class PayrollProcessingService {
@@ -37,8 +45,8 @@ public class PayrollProcessingService {
     ) {}
 
     private final EmployeeRepository employeeRepository;
+    private final LeaveDataService leaveDataService;
     private final SalaryStructureRepository structureRepository;
-    private final LeaveRequestRepository leaveRequestRepository;
     private final PayrollRepository payrollRepository;
     private final PayrollBatchRepository payrollBatchRepository;
     private final PayrollBatchService payrollBatchService;
@@ -48,8 +56,8 @@ public class PayrollProcessingService {
 
     public PayrollProcessingService(
             EmployeeRepository employeeRepository,
+            LeaveDataService leaveDataService,
             SalaryStructureRepository structureRepository,
-            LeaveRequestRepository leaveRequestRepository,
             PayrollRepository payrollRepository,
             PayrollBatchRepository payrollBatchRepository,
             PayrollBatchService payrollBatchService,
@@ -58,8 +66,8 @@ public class PayrollProcessingService {
             PayrollBulkInsertService payrollBulkInsertService
     ) {
         this.employeeRepository = employeeRepository;
+        this.leaveDataService = leaveDataService;
         this.structureRepository = structureRepository;
-        this.leaveRequestRepository = leaveRequestRepository;
         this.payrollRepository = payrollRepository;
         this.payrollBatchRepository = payrollBatchRepository;
         this.payrollBatchService = payrollBatchService;
@@ -70,7 +78,9 @@ public class PayrollProcessingService {
 
     @Transactional
     public List<Payroll> processMonthlyPayroll(String monthStr) {
+
         processMonthlyPayrollWithSummary(monthStr);
+
         return payrollRepository.findByPayrollMonth(monthStr);
     }
 
@@ -100,24 +110,29 @@ public class PayrollProcessingService {
             payrollRepository.flush();
         }
 
-        LocalDate startOfMonth = ym.atDay(1);
-        LocalDate endOfMonth = ym.atEndOfMonth();
-
         int workingDaysInMonth = 26;
 
+        // Fetch LOP days after excluding organization holidays and weekly offs.
+        Map<Long, Double> lopDaysByEmployee =
+                leaveDataService.getLopDaysForAllEmployees(ym);
+
         List<Employee> employees = employeeRepository.findAll();
+
         List<SalaryStructure> allStructures = structureRepository.findAll();
 
         SalaryStructure fallbackStructure =
                 allStructures.isEmpty() ? null : allStructures.get(0);
 
         List<Payroll> payrollHeaders = new ArrayList<>();
+
         List<BreakdownEntry> breakdowns = new ArrayList<>();
+
         List<PayrollErrorItem> errors = new ArrayList<>();
 
-        double batchTotalGross = 0.0;
-        double batchTotalDeductions = 0.0;
-        double batchTotalNet = 0.0;
+        // V-36: Accumulate batch totals using BigDecimal.
+        BigDecimal batchTotalGross = BigDecimal.ZERO;
+        BigDecimal batchTotalDeductions = BigDecimal.ZERO;
+        BigDecimal batchTotalNet = BigDecimal.ZERO;
 
         for (Employee emp : employees) {
 
@@ -126,21 +141,9 @@ public class PayrollProcessingService {
                 continue;
             }
 
-            // 1. Fetch approved unpaid leave days (LOP).
-            List<LeaveRequest> approvedLeaves =
-                    leaveRequestRepository
-                            .findByEmployeeIdAndStatusAndStartDateGreaterThanEqualAndEndDateLessThanEqual(
-                                    emp.getId(),
-                                    "APPROVED",
-                                    startOfMonth,
-                                    endOfMonth
-                            );
-
+            // 1. Fetch LOP days after excluding organization holidays and weekly offs.
             int lopDays = (int) Math.round(
-                    approvedLeaves.stream()
-                            .filter(l -> "UNPAID".equalsIgnoreCase(l.getLeaveType()))
-                            .mapToDouble(LeaveRequest::getTotalDays)
-                            .sum()
+                    lopDaysByEmployee.getOrDefault(emp.getId(), 0.0)
             );
 
             // 2. Validate employee payroll details.
@@ -153,12 +156,14 @@ public class PayrollProcessingService {
                         workingDaysInMonth
                 );
             } catch (PayrollValidationException ex) {
+
                 errors.add(new PayrollErrorItem(
                         emp.getId(),
                         emp.getFullName(),
                         ex.getErrorCode(),
                         ex.getMessage()
                 ));
+
                 continue;
             }
 
@@ -228,11 +233,14 @@ public class PayrollProcessingService {
             payroll.setNetSalary(net);
 
             payrollHeaders.add(payroll);
+
             breakdowns.add(new BreakdownEntry(calc));
 
-            batchTotalGross += gross;
-            batchTotalDeductions += totalDeductions;
-            batchTotalNet += net;
+            // V-36: Add batch amounts using BigDecimal.
+            batchTotalGross = batchTotalGross.add(BigDecimal.valueOf(gross));
+            batchTotalDeductions =
+                    batchTotalDeductions.add(BigDecimal.valueOf(totalDeductions));
+            batchTotalNet = batchTotalNet.add(BigDecimal.valueOf(net));
         }
 
         // 7. Save payroll headers first to generate payroll IDs.
@@ -290,9 +298,15 @@ public class PayrollProcessingService {
         payrollBulkInsertService.batchInsertPayrollItems(itemRows);
 
         // 9. Update payroll batch summary totals.
-        double finalGross = round2(batchTotalGross);
-        double finalDeductions = round2(batchTotalDeductions);
-        double finalNet = round2(batchTotalNet);
+        // V-36: Round batch totals using HALF_UP.
+        double finalGross =
+                batchTotalGross.setScale(2, RoundingMode.HALF_UP).doubleValue();
+
+        double finalDeductions =
+                batchTotalDeductions.setScale(2, RoundingMode.HALF_UP).doubleValue();
+
+        double finalNet =
+                batchTotalNet.setScale(2, RoundingMode.HALF_UP).doubleValue();
 
         batch.setTotalEmployees(savedPayrolls.size());
         batch.setTotalGross(finalGross);
@@ -305,6 +319,7 @@ public class PayrollProcessingService {
         List<PayrollRecordItem> recordSummaries = new ArrayList<>();
 
         for (Payroll p : savedPayrolls) {
+
             recordSummaries.add(new PayrollRecordItem(
                     p.getId(),
                     p.getEmployeeId(),
@@ -352,6 +367,7 @@ public class PayrollProcessingService {
     }
 
     private double round2(double value) {
+
         return BigDecimal.valueOf(value)
                 .setScale(2, RoundingMode.HALF_UP)
                 .doubleValue();

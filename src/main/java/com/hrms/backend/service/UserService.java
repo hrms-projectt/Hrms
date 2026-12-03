@@ -1,9 +1,10 @@
 package com.hrms.backend.service;
 
-import com.hrms.backend.entity.User;
-import com.hrms.backend.entity.Role;
-import com.hrms.backend.dto.UserCreationDto;
 import java.util.List;
+
+import com.hrms.backend.dto.UserCreationDto;
+import com.hrms.backend.entity.Role;
+import com.hrms.backend.entity.User;
 
 public interface UserService {
     User saveUser(User user);

@@ -1,7 +1,8 @@
 package com.hrms.backend.service;
 
-import com.hrms.backend.entity.Role;
 import java.util.List;
+
+import com.hrms.backend.entity.Role;
 
 public interface RoleService {
     Role saveRole(Role role);

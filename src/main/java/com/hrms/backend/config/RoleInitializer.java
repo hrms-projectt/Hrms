@@ -1,9 +1,10 @@
 package com.hrms.backend.config;
 
-import com.hrms.backend.entity.Role;
-import com.hrms.backend.repository.RoleRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
+
+import com.hrms.backend.entity.Role;
+import com.hrms.backend.repository.RoleRepository;
 
 @Component
 public class RoleInitializer implements CommandLineRunner {
