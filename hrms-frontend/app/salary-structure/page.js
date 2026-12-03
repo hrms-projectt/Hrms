@@ -129,7 +129,6 @@ export default function SalaryStructurePage() {
       rows.forEach((r) => {
   if (r.type === "EARNING") components[r.name.trim()] = amountOf(r);
 });
-      });
       await createSalaryStructure({
         designation: designation.trim(),
         totalEarnings: totals.earnings,
@@ -282,7 +281,7 @@ export default function SalaryStructurePage() {
         {/* ---------- summary ---------- */}
         <div className="h-fit rounded-2xl border border-white/10 bg-white/5 p-5">
           <p className="mb-4 text-xs font-medium uppercase tracking-wide text-slate-500">
-            Summary {designation.trim() && `· ${designation.trim()}`}
+            Summary {designation.trim() && `Â· ${designation.trim()}`}
           </p>
           <div className="space-y-3 text-sm">
             <p className="flex justify-between text-slate-300">
