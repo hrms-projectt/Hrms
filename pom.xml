@@ -130,7 +130,13 @@
 		    <groupId>org.flywaydb</groupId>
 		    <artifactId>flyway-database-postgresql</artifactId>
 		</dependency>
-	</dependencies>
+	<!-- Sentry Error Reporting (Core SDK - enabled only when SENTRY_DSN is set) -->
+<dependency>
+<groupId>io.sentry</groupId>
+<artifactId>sentry</artifactId>
+<version>7.16.0</version>
+</dependency>
+</dependencies>
 
 	<build>
 		<plugins>

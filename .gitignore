@@ -46,3 +46,6 @@ target/
 
 uploads/
 src/main/resources/application-loadtest.properties
+.env
+.env.*
+src/main/resources/application-local.properties

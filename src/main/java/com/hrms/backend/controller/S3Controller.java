@@ -1,6 +1,12 @@
 package com.hrms.backend.controller;
 
 import com.hrms.backend.service.S3Service;
+import java.io.IOException;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -8,23 +14,21 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 
-import java.io.IOException;
-import java.time.Duration;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
 @RestController
 @RequestMapping("/api/v1/s3")
 public class S3Controller {
 
     private final S3Presigner s3Presigner;
     private final S3Service s3Service;
-    private final String bucketName = "hrms-bucket";
+    private final String bucketName;
 
-    public S3Controller(S3Presigner s3Presigner, S3Service s3Service) {
+    public S3Controller(
+            S3Presigner s3Presigner,
+            S3Service s3Service,
+            @Value("${aws.s3.bucket-name:local-test-bucket}") String bucketName) {
         this.s3Presigner = s3Presigner;
         this.s3Service = s3Service;
+        this.bucketName = bucketName;
     }
 
     @PostMapping("/upload-logo")
