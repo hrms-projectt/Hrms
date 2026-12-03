@@ -3,7 +3,7 @@ package com.hrms.backend.service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-import software.amazon.awssdk.auth.credentials.EnvironmentVariableCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -61,7 +61,7 @@ public class S3Service {
 
         try (S3Client s3Client = S3Client.builder()
                 .region(Region.of(region))
-                .credentialsProvider(EnvironmentVariableCredentialsProvider.create())
+                .credentialsProvider(DefaultCredentialsProvider.create())
                 .build()) {
 
             PutObjectRequest putObjectRequest = PutObjectRequest.builder()
@@ -103,7 +103,7 @@ public class S3Service {
 
         try (S3Presigner presigner = S3Presigner.builder()
                 .region(Region.of(region))
-                .credentialsProvider(EnvironmentVariableCredentialsProvider.create())
+                .credentialsProvider(DefaultCredentialsProvider.create())
                 .build()) {
 
             GetObjectRequest getObjectRequest = GetObjectRequest.builder()

@@ -1,3 +1,4 @@
+
 package com.hrms.backend.entity;
 
 import jakarta.persistence.*;
@@ -23,7 +24,7 @@ public class PayrollBatch {
     private Long id;
 
     @Column(name = "payroll_month", nullable = false)
-    private String payrollMonth; // Format: "YYYY-MM", e.g., "2026-11"
+    private String payrollMonth;
 
     @Column(name = "version", nullable = false)
     private Integer version = 1;
@@ -67,6 +68,10 @@ public class PayrollBatch {
 
     @Column(name = "locked_at")
     private LocalDateTime lockedAt;
+
+    // V-26: New field
+    @Column(name = "formula_string", length = 255)
+    private String formulaString;
 
     public PayrollBatch() {}
 
@@ -125,4 +130,7 @@ public class PayrollBatch {
 
     public LocalDateTime getLockedAt() { return lockedAt; }
     public void setLockedAt(LocalDateTime lockedAt) { this.lockedAt = lockedAt; }
+
+    public String getFormulaString() { return formulaString; }
+    public void setFormulaString(String formulaString) { this.formulaString = formulaString; }
 }

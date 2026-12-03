@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
@@ -43,6 +44,9 @@ public class PayrollProcessingService {
     private final SalaryCalculationService salaryCalculationService;
     private final PayrollValidationService payrollValidationService;
     private final PayrollBulkInsertService payrollBulkInsertService;
+    private final SalaryRevisionRepository salaryRevisionRepository;
+    private final ArrearsCalculationService arrearsCalculationService;
+    private final PayrollProcessingErrorRepository payrollProcessingErrorRepository;
 
     public PayrollProcessingService(
             EmployeeRepository employeeRepository,
@@ -53,7 +57,10 @@ public class PayrollProcessingService {
             PayrollBatchService payrollBatchService,
             SalaryCalculationService salaryCalculationService,
             PayrollValidationService payrollValidationService,
-            PayrollBulkInsertService payrollBulkInsertService
+            PayrollBulkInsertService payrollBulkInsertService,
+            SalaryRevisionRepository salaryRevisionRepository,
+            ArrearsCalculationService arrearsCalculationService,
+            PayrollProcessingErrorRepository payrollProcessingErrorRepository
     ) {
         this.employeeRepository = employeeRepository;
         this.structureRepository = structureRepository;
@@ -64,12 +71,16 @@ public class PayrollProcessingService {
         this.salaryCalculationService = salaryCalculationService;
         this.payrollValidationService = payrollValidationService;
         this.payrollBulkInsertService = payrollBulkInsertService;
+        this.salaryRevisionRepository = salaryRevisionRepository;
+        this.arrearsCalculationService = arrearsCalculationService;
+        this.payrollProcessingErrorRepository = payrollProcessingErrorRepository;
     }
 
     @Transactional
     public List<Payroll> processMonthlyPayroll(String monthStr) {
-        processMonthlyPayrollWithSummary(monthStr);
-        return payrollRepository.findByPayrollMonth(monthStr);
+        Map<String, Object> summary = processMonthlyPayrollWithSummary(monthStr);
+        Long batchId = (Long) summary.get("batchId");
+        return payrollRepository.findByBatchId(batchId);
     }
 
     @Transactional
@@ -81,15 +92,8 @@ public class PayrollProcessingService {
             throw new IllegalArgumentException("Invalid payroll month. Expected YYYY-MM.");
         }
 
-        // Assert month is not LOCKED and create next versioned batch (v1 -> v2)
+        // N-31: Assert month is not LOCKED and create a new immutable versioned batch (v1 -> v2 -> v3)
         PayrollBatch batch = payrollBatchService.createNextVersionBatch(monthStr, "SYSTEM");
-
-        // Prevent duplicate payroll rows when re-running the same unlocked month
-        List<Payroll> existingForMonth = payrollRepository.findByPayrollMonth(monthStr);
-        if (!existingForMonth.isEmpty()) {
-            payrollRepository.deleteAll(existingForMonth);
-            payrollRepository.flush();
-        }
 
         LocalDate startOfMonth = ym.atDay(1);
         LocalDate endOfMonth = ym.atEndOfMonth();
@@ -99,8 +103,43 @@ public class PayrollProcessingService {
         List<SalaryStructure> allStructures = structureRepository.findAll();
         SalaryStructure fallbackStructure = allStructures.isEmpty() ? null : allStructures.get(0);
 
-        List<Payroll> payrollHeaders = new ArrayList<>();
-        List<BreakdownEntry> breakdowns = new ArrayList<>();
+        Map<String, SalaryStructure> structureByDesignation = new HashMap<>();
+        for (SalaryStructure s : allStructures) {
+            if (s.getDesignation() != null && !s.getDesignation().isBlank()) {
+                structureByDesignation.putIfAbsent(s.getDesignation().trim().toLowerCase(), s);
+            }
+        }
+
+        Map<Long, Double> lopDaysByEmployee = new HashMap<>();
+        List<LeaveRequest> approvedLeaves = leaveRequestRepository
+                .findByStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqual("APPROVED", endOfMonth, startOfMonth);
+        for (LeaveRequest leave : approvedLeaves) {
+            String type = leave.getLeaveType();
+            if ("UNPAID".equalsIgnoreCase(type) || "LOP".equalsIgnoreCase(type)) {
+                double days;
+                if (leave.getStartDate() != null && leave.getEndDate() != null) {
+                    LocalDate overlapStart = leave.getStartDate().isAfter(startOfMonth) ? leave.getStartDate() : startOfMonth;
+                    LocalDate overlapEnd = leave.getEndDate().isBefore(endOfMonth) ? leave.getEndDate() : endOfMonth;
+                    double overlapDays = ChronoUnit.DAYS.between(overlapStart, overlapEnd) + 1;
+                    double recorded = leave.getTotalDays();
+                    days = (recorded > 0 && recorded < overlapDays) ? recorded : overlapDays;
+                } else {
+                    days = leave.getTotalDays();
+                }
+                lopDaysByEmployee.merge(leave.getEmployeeId(), days, Double::sum);
+            }
+        }
+
+        Map<Long, List<SalaryRevision>> revisionsByEmployee = new HashMap<>();
+        for (SalaryRevision rev : salaryRevisionRepository
+                .findByEffectiveDateBetweenOrderByEffectiveDateAsc(startOfMonth, endOfMonth)) {
+            revisionsByEmployee
+                    .computeIfAbsent(rev.getEmployeeId(), k -> new ArrayList<>())
+                    .add(rev);
+        }
+
+        List<Payroll> payrollHeaders = new ArrayList<>(employees.size());
+        List<BreakdownEntry> breakdowns = new ArrayList<>(employees.size());
         List<PayrollErrorItem> errors = new ArrayList<>();
 
         double batchTotalGross = 0.0;
@@ -112,14 +151,7 @@ public class PayrollProcessingService {
                 continue;
             }
 
-            List<LeaveRequest> approvedLeaves = leaveRequestRepository
-                    .findByEmployeeIdAndStatusAndStartDateGreaterThanEqualAndEndDateLessThanEqual(
-                            emp.getId(), "APPROVED", startOfMonth, endOfMonth);
-
-            int lopDays = (int) Math.round(approvedLeaves.stream()
-                    .filter(l -> "UNPAID".equalsIgnoreCase(l.getLeaveType()))
-                    .mapToDouble(LeaveRequest::getTotalDays)
-                    .sum());
+            int lopDays = (int) Math.round(lopDaysByEmployee.getOrDefault(emp.getId(), 0.0));
 
             try {
                 payrollValidationService.validateEmployeeForPayroll(
@@ -139,21 +171,28 @@ public class PayrollProcessingService {
                 continue;
             }
 
-            SalaryStructure matchedStructure = allStructures.stream()
-                    .filter(s -> s.getDesignation() != null
-                            && emp.getDesignation() != null
-                            && s.getDesignation().equalsIgnoreCase(emp.getDesignation()))
-                    .findFirst()
-                    .orElse(fallbackStructure);
+            SalaryStructure matchedStructure = (emp.getDesignation() != null)
+                    ? structureByDesignation.getOrDefault(emp.getDesignation().trim().toLowerCase(), fallbackStructure)
+                    : fallbackStructure;
+
+            BigDecimal arrearsAmount = BigDecimal.ZERO;
+            for (SalaryRevision rev : revisionsByEmployee.getOrDefault(emp.getId(), List.of())) {
+                arrearsAmount = arrearsAmount.add(
+                        arrearsCalculationService.calculateMidMonthArrears(
+                                ym, rev.getEffectiveDate(), rev.getOldMonthlyGross(), rev.getNewMonthlyGross()
+                        )
+                );
+            }
+            double arrears = arrearsAmount.setScale(2, RoundingMode.HALF_UP).doubleValue();
 
             Map<String, Object> calc;
             if (matchedStructure != null && matchedStructure.getComponents() != null
                     && !matchedStructure.getComponents().isEmpty()) {
-                calc = salaryCalculationService.calculateFromStructure(
-                        matchedStructure, lopDays, workingDaysInMonth, 0.0, emp.getState());
+                calc = salaryCalculationService.calculateFromStructureWithArrears(
+                        matchedStructure, arrears, lopDays, workingDaysInMonth, 0.0, emp.getState(), endOfMonth);
             } else {
-                calc = salaryCalculationService.calculateSalaryBreakdown(
-                        15000.0, 6000.0, 4000.0, 0.0, lopDays, workingDaysInMonth, emp.getState());
+                calc = salaryCalculationService.calculateSalaryBreakdownWithArrears(
+                        15000.0, 6000.0, 4000.0, arrears, 0.0, lopDays, workingDaysInMonth, emp.getState());
             }
 
             double gross = round2(((Number) calc.get("grossSalary")).doubleValue());
@@ -182,7 +221,7 @@ public class PayrollProcessingService {
 
         List<Payroll> savedPayrolls = payrollRepository.saveAllAndFlush(payrollHeaders);
 
-        List<PayrollItemRow> itemRows = new ArrayList<>();
+        List<PayrollItemRow> itemRows = new ArrayList<>(savedPayrolls.size() * 7);
         for (int i = 0; i < savedPayrolls.size(); i++) {
             Long payrollId = savedPayrolls.get(i).getId();
             Map<String, Object> calc = breakdowns.get(i).values();
@@ -190,6 +229,7 @@ public class PayrollProcessingService {
             addRowIfPositive(itemRows, payrollId, "Basic", "EARNING", calc.get("basic"));
             addRowIfPositive(itemRows, payrollId, "HRA", "EARNING", calc.get("hra"));
             addRowIfPositive(itemRows, payrollId, "Allowances", "EARNING", calc.get("allowances"));
+            addRowIfPositive(itemRows, payrollId, "Arrears", "EARNING", calc.get("arrears"));
             addRowIfPositive(itemRows, payrollId, "PF", "DEDUCTION", calc.get("pf"));
             addRowIfPositive(itemRows, payrollId, "ESI", "DEDUCTION", calc.get("esi"));
             addRowIfPositive(itemRows, payrollId, "Professional Tax", "DEDUCTION", calc.get("professionalTax"));
@@ -207,7 +247,22 @@ public class PayrollProcessingService {
         batch.setTotalNet(finalNet);
         payrollBatchRepository.save(batch);
 
-        List<PayrollRecordItem> recordSummaries = new ArrayList<>();
+        if (!errors.isEmpty()) {
+            List<PayrollProcessingError> errorEntities = new ArrayList<>(errors.size());
+            for (PayrollErrorItem err : errors) {
+                errorEntities.add(new PayrollProcessingError(
+                        batch.getId(),
+                        monthStr,
+                        err.employeeId(),
+                        err.employeeName(),
+                        err.errorCode(),
+                        err.reason()
+                ));
+            }
+            payrollProcessingErrorRepository.saveAll(errorEntities);
+        }
+
+        List<PayrollRecordItem> recordSummaries = new ArrayList<>(savedPayrolls.size());
         for (Payroll p : savedPayrolls) {
             recordSummaries.add(new PayrollRecordItem(
                     p.getId(),
@@ -230,6 +285,21 @@ public class PayrollProcessingService {
         response.put("records", recordSummaries);
         response.put("errors", errors);
         return response;
+    }
+
+    @Transactional(readOnly = true)
+    public List<PayrollErrorItem> getProcessingErrorsForMonth(String monthStr) {
+        return payrollBatchRepository.findTopByPayrollMonthOrderByVersionDesc(monthStr)
+                .map(latestBatch -> payrollProcessingErrorRepository.findByBatchIdOrderByIdAsc(latestBatch.getId())
+                        .stream()
+                        .map(e -> new PayrollErrorItem(
+                                e.getEmployeeId(),
+                                e.getEmployeeName(),
+                                e.getErrorCode(),
+                                e.getReason()
+                        ))
+                        .toList())
+                .orElseGet(List::of);
     }
 
     private void addRowIfPositive(List<PayrollItemRow> rows, Long payrollId, String name, String type, Object rawAmount) {

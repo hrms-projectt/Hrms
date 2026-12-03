@@ -197,9 +197,9 @@ export default function SalaryStructurePage() {
 
       // 2) the salary structure of the designation  { "Basic Salary": 18000, ... }
       const components = {};
-      rows.forEach((r, i) => {
-        components[r.name.trim()] = amounts[i];
-      });
+rows.forEach((r, i) => {
+          if (r.type === "EARNING") components[r.name.trim()] = amounts[i];
+        });
       await createSalaryStructure({
         designation: designation.trim(),
         totalEarnings: totals.earnings,
