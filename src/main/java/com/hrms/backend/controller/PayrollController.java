@@ -31,6 +31,7 @@ public class PayrollController {
     private final PayrollReconciliationService payrollReconciliationService;
     private final DynamicFormulaEngine dynamicFormulaEngine;
     private final ArrearsCalculationService arrearsCalculationService;
+    private final SalaryRevisionRepository salaryRevisionRepository;
 
     public PayrollController(SalaryComponentRepository componentRepository,
                              SalaryStructureRepository structureRepository,
@@ -41,7 +42,8 @@ public class PayrollController {
                              PayrollAuditLogRepository payrollAuditLogRepository,
                              PayrollReconciliationService payrollReconciliationService,
                              DynamicFormulaEngine dynamicFormulaEngine,
-                             ArrearsCalculationService arrearsCalculationService) {
+                             ArrearsCalculationService arrearsCalculationService,
+                             SalaryRevisionRepository salaryRevisionRepository) {
         this.componentRepository = componentRepository;
         this.structureRepository = structureRepository;
         this.payrollRepository = payrollRepository;
@@ -52,6 +54,7 @@ public class PayrollController {
         this.payrollReconciliationService = payrollReconciliationService;
         this.dynamicFormulaEngine = dynamicFormulaEngine;
         this.arrearsCalculationService = arrearsCalculationService;
+        this.salaryRevisionRepository = salaryRevisionRepository;
     }
 
     @PostMapping("/components")
@@ -196,5 +199,20 @@ public class PayrollController {
                 "revisionEffectiveDate", effectiveDate.toString(),
                 "arrearsAmount", arrears
         ));
+    }
+
+    @PostMapping("/revisions")
+    public ResponseEntity<?> createSalaryRevision(@RequestBody SalaryRevision revision) {
+        if (revision.getEmployeeId() == null || revision.getEffectiveDate() == null
+                || revision.getOldMonthlyGross() == null || revision.getNewMonthlyGross() == null) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "employeeId, effectiveDate, oldMonthlyGross, and newMonthlyGross are required"));
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(salaryRevisionRepository.save(revision));
+    }
+
+    @GetMapping("/revisions/{employeeId}")
+    public ResponseEntity<List<SalaryRevision>> getEmployeeRevisions(@PathVariable Long employeeId) {
+        return ResponseEntity.ok(salaryRevisionRepository.findByEmployeeIdOrderByEffectiveDateDesc(employeeId));
     }
 }

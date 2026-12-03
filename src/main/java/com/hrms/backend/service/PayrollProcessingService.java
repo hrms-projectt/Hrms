@@ -43,6 +43,8 @@ public class PayrollProcessingService {
     private final SalaryCalculationService salaryCalculationService;
     private final PayrollValidationService payrollValidationService;
     private final PayrollBulkInsertService payrollBulkInsertService;
+    private final SalaryRevisionRepository salaryRevisionRepository;
+    private final ArrearsCalculationService arrearsCalculationService;
 
     public PayrollProcessingService(
             EmployeeRepository employeeRepository,
@@ -53,7 +55,9 @@ public class PayrollProcessingService {
             PayrollBatchService payrollBatchService,
             SalaryCalculationService salaryCalculationService,
             PayrollValidationService payrollValidationService,
-            PayrollBulkInsertService payrollBulkInsertService
+            PayrollBulkInsertService payrollBulkInsertService,
+            SalaryRevisionRepository salaryRevisionRepository,
+            ArrearsCalculationService arrearsCalculationService
     ) {
         this.employeeRepository = employeeRepository;
         this.structureRepository = structureRepository;
@@ -64,6 +68,8 @@ public class PayrollProcessingService {
         this.salaryCalculationService = salaryCalculationService;
         this.payrollValidationService = payrollValidationService;
         this.payrollBulkInsertService = payrollBulkInsertService;
+        this.salaryRevisionRepository = salaryRevisionRepository;
+        this.arrearsCalculationService = arrearsCalculationService;
     }
 
     @Transactional
@@ -84,7 +90,7 @@ public class PayrollProcessingService {
         // Assert month is not LOCKED and create next versioned batch (v1 -> v2)
         PayrollBatch batch = payrollBatchService.createNextVersionBatch(monthStr, "SYSTEM");
 
-        // Prevent duplicate payroll rows when re-running the same unlocked month
+        // Prevent duplicate payroll rows when re-running the same unlocked month (updated in Commit 2 / N-31)
         List<Payroll> existingForMonth = payrollRepository.findByPayrollMonth(monthStr);
         if (!existingForMonth.isEmpty()) {
             payrollRepository.deleteAll(existingForMonth);
@@ -98,6 +104,15 @@ public class PayrollProcessingService {
         List<Employee> employees = employeeRepository.findAll();
         List<SalaryStructure> allStructures = structureRepository.findAll();
         SalaryStructure fallbackStructure = allStructures.isEmpty() ? null : allStructures.get(0);
+
+        // N-30: Fetch all mid-month salary revisions for this payroll month in one query
+        Map<Long, List<SalaryRevision>> revisionsByEmployee = new HashMap<>();
+        for (SalaryRevision rev : salaryRevisionRepository
+                .findByEffectiveDateBetweenOrderByEffectiveDateAsc(startOfMonth, endOfMonth)) {
+            revisionsByEmployee
+                    .computeIfAbsent(rev.getEmployeeId(), k -> new ArrayList<>())
+                    .add(rev);
+        }
 
         List<Payroll> payrollHeaders = new ArrayList<>();
         List<BreakdownEntry> breakdowns = new ArrayList<>();
@@ -146,14 +161,25 @@ public class PayrollProcessingService {
                     .findFirst()
                     .orElse(fallbackStructure);
 
+            // N-30: Auto-calculate mid-month revision arrears
+            BigDecimal arrearsAmount = BigDecimal.ZERO;
+            for (SalaryRevision rev : revisionsByEmployee.getOrDefault(emp.getId(), List.of())) {
+                arrearsAmount = arrearsAmount.add(
+                        arrearsCalculationService.calculateMidMonthArrears(
+                                ym, rev.getEffectiveDate(), rev.getOldMonthlyGross(), rev.getNewMonthlyGross()
+                        )
+                );
+            }
+            double arrears = arrearsAmount.setScale(2, RoundingMode.HALF_UP).doubleValue();
+
             Map<String, Object> calc;
             if (matchedStructure != null && matchedStructure.getComponents() != null
                     && !matchedStructure.getComponents().isEmpty()) {
-                calc = salaryCalculationService.calculateFromStructure(
-                        matchedStructure, lopDays, workingDaysInMonth, 0.0, emp.getState());
+                calc = salaryCalculationService.calculateFromStructureWithArrears(
+                        matchedStructure, arrears, lopDays, workingDaysInMonth, 0.0, emp.getState(), endOfMonth);
             } else {
-                calc = salaryCalculationService.calculateSalaryBreakdown(
-                        15000.0, 6000.0, 4000.0, 0.0, lopDays, workingDaysInMonth, emp.getState());
+                calc = salaryCalculationService.calculateSalaryBreakdownWithArrears(
+                        15000.0, 6000.0, 4000.0, arrears, 0.0, lopDays, workingDaysInMonth, emp.getState());
             }
 
             double gross = round2(((Number) calc.get("grossSalary")).doubleValue());
@@ -190,6 +216,7 @@ public class PayrollProcessingService {
             addRowIfPositive(itemRows, payrollId, "Basic", "EARNING", calc.get("basic"));
             addRowIfPositive(itemRows, payrollId, "HRA", "EARNING", calc.get("hra"));
             addRowIfPositive(itemRows, payrollId, "Allowances", "EARNING", calc.get("allowances"));
+            addRowIfPositive(itemRows, payrollId, "Arrears", "EARNING", calc.get("arrears"));
             addRowIfPositive(itemRows, payrollId, "PF", "DEDUCTION", calc.get("pf"));
             addRowIfPositive(itemRows, payrollId, "ESI", "DEDUCTION", calc.get("esi"));
             addRowIfPositive(itemRows, payrollId, "Professional Tax", "DEDUCTION", calc.get("professionalTax"));

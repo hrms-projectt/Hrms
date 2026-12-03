@@ -1,0 +1,180 @@
+[35msrc/main/java/com/hrms/backend/config/RoleSeeder.java[m[36m:[m[32m7[m[36m:[mimport org.springframework.jdbc.core.[1;31mJdbcTemplate[m;
+[35msrc/main/java/com/hrms/backend/config/RoleSeeder.java[m[36m:[m[32m16[m[36m:[m    private [1;31mJdbcTemplate[m [1;31mjdbcTemplate[m;
+[35msrc/main/java/com/hrms/backend/config/RoleSeeder.java[m[36m:[m[32m22[m[36m:[m            [1;31mjdbcTemplate[m.execute(sql);
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m5[m[36m:[mimport com.hrms.backend.entity.[1;31mStatutory[mConfig;
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m7[m[36m:[mimport com.hrms.backend.repository.[1;31mStatutory[mConfigRepository;
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m17[m[36m:[mpublic class [1;31mStatutory[mRulesDataSeeder implements CommandLineRunner {
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m19[m[36m:[m    private final [1;31mStatutory[mConfigRepository configRepository;
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m22[m[36m:[m    public [1;31mStatutory[mRulesDataSeeder(
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m23[m[36m:[m            [1;31mStatutory[mConfigRepository configRepository,
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m33[m[36m:[m        seed[1;31mStatutory[mConfig();
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m37[m[36m:[m    private void seed[1;31mStatutory[mConfig() {
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m43[m[36m:[m        [1;31mStatutory[mConfig historical = new [1;31mStatutory[mConfig();
+[35msrc/main/java/com/hrms/backend/config/StatutoryRulesDataSeeder.java[m[36m:[m[32m52[m[36m:[m        [1;31mStatutory[mConfig current = new [1;31mStatutory[mConfig();
+[35msrc/main/java/com/hrms/backend/controller/LeaveWorkflowController.java[m[36m:[m[32m3[m[36m:[mimport com.hrms.backend.entity.[1;31mAuditLog[m;
+[35msrc/main/java/com/hrms/backend/controller/LeaveWorkflowController.java[m[36m:[m[32m6[m[36m:[mimport com.hrms.backend.repository.[1;31mAuditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/controller/LeaveWorkflowController.java[m[36m:[m[32m27[m[36m:[m    private final [1;31mAuditLog[mRepository [1;31mauditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/controller/LeaveWorkflowController.java[m[36m:[m[32m33[m[36m:[m                                   [1;31mAuditLog[mRepository [1;31mauditLog[mRepository,
+[35msrc/main/java/com/hrms/backend/controller/LeaveWorkflowController.java[m[36m:[m[32m38[m[36m:[m        this.[1;31mauditLog[mRepository = [1;31mauditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/controller/LeaveWorkflowController.java[m[36m:[m[32m123[m[36m:[m        [1;31mauditLog[mRepository.save(new [1;31mAuditLog[m(
+[35msrc/main/java/com/hrms/backend/controller/LeaveWorkflowController.java[m[36m:[m[32m174[m[36m:[m        [1;31mauditLog[mRepository.save(new [1;31mAuditLog[m(
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m3[m[36m:[mimport com.hrms.backend.dto.[1;31mReconcil[miationReportDto;
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m27[m[36m:[m    private final [1;31mAuditLog[mRepository [1;31mauditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m30[m[36m:[m    private final Payroll[1;31mAuditLog[mRepository payroll[1;31mAuditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m31[m[36m:[m    private final Payroll[1;31mReconcil[miationService payroll[1;31mReconcil[miationService;
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m38[m[36m:[m                             [1;31mAuditLog[mRepository [1;31mauditLog[mRepository,
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m41[m[36m:[m                             Payroll[1;31mAuditLog[mRepository payroll[1;31mAuditLog[mRepository,
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m42[m[36m:[m                             Payroll[1;31mReconcil[miationService payroll[1;31mReconcil[miationService,
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m48[m[36m:[m        this.[1;31mauditLog[mRepository = [1;31mauditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m51[m[36m:[m        this.payroll[1;31mAuditLog[mRepository = payroll[1;31mAuditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m52[m[36m:[m        this.payroll[1;31mReconcil[miationService = payroll[1;31mReconcil[miationService;
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m140[m[36m:[m        [1;31mauditLog[mRepository.save(new [1;31mAuditLog[m(
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m156[m[36m:[m    public ResponseEntity<?> getPayroll[1;31mAuditLog[ms(@PathVariable String month) {
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m157[m[36m:[m        List<Payroll[1;31mAuditLog[m> logs = payroll[1;31mAuditLog[mRepository.findByPayrollMonthOrderByChangedAtDesc(month);
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m161[m[36m:[m    @GetMapping("/[1;31mreconcil[me/{month}")
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m162[m[36m:[m    public ResponseEntity<[1;31mReconcil[miationReportDto> [1;31mreconcil[mePayroll(@PathVariable String month) {
+[35msrc/main/java/com/hrms/backend/controller/PayrollController.java[m[36m:[m[32m163[m[36m:[m        return ResponseEntity.ok(payroll[1;31mReconcil[miationService.[1;31mreconcil[meMonth(month));
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m4[m[36m:[mimport com.hrms.backend.entity.[1;31mStatutory[mConfig;
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m5[m[36m:[mimport com.hrms.backend.service.[1;31mStatutory[mConfigService;
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m15[m[36m:[mpublic class [1;31mStatutory[mConfigController {
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m17[m[36m:[m    private final [1;31mStatutory[mConfigService [1;31mstatutory[mConfigService;
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m19[m[36m:[m    public [1;31mStatutory[mConfigController([1;31mStatutory[mConfigService [1;31mstatutory[mConfigService) {
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m20[m[36m:[m        this.[1;31mstatutory[mConfigService = [1;31mstatutory[mConfigService;
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m23[m[36m:[m    @GetMapping("/[1;31mstatutory[m-config")
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m24[m[36m:[m    public ResponseEntity<[1;31mStatutory[mConfig> get[1;31mStatutory[mConfig(
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m26[m[36m:[m        return ResponseEntity.ok([1;31mstatutory[mConfigService.getActiveConfig(effectiveDate));
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m29[m[36m:[m    @PutMapping("/[1;31mstatutory[m-config")
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m31[m[36m:[m    public ResponseEntity<[1;31mStatutory[mConfig> update[1;31mStatutory[mConfig(@RequestBody [1;31mStatutory[mConfig config) {
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m32[m[36m:[m        return ResponseEntity.ok([1;31mstatutory[mConfigService.saveConfig(config));
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m38[m[36m:[m        return ResponseEntity.ok([1;31mstatutory[mConfigService.getSlabsByState(state));
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m44[m[36m:[m        return ResponseEntity.ok([1;31mstatutory[mConfigService.saveSlab(slab));
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m52[m[36m:[m        return ResponseEntity.ok([1;31mstatutory[mConfigService.updateSlab(id, slab));
+[35msrc/main/java/com/hrms/backend/controller/StatutoryConfigController.java[m[36m:[m[32m58[m[36m:[m        [1;31mstatutory[mConfigService.deleteSlab(id);
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m6[m[36m:[mpublic class [1;31mReconcil[miationReportDto {
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m9[m[36m:[m    private int batch[1;31mVersion[m;
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m16[m[36m:[m    public [1;31mReconcil[miationReportDto() {
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m19[m[36m:[m    public [1;31mReconcil[miationReportDto(
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m21[m[36m:[m            int batch[1;31mVersion[m,
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m29[m[36m:[m        this.batch[1;31mVersion[m = batch[1;31mVersion[m;
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m45[m[36m:[m    public int getBatch[1;31mVersion[m() {
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m46[m[36m:[m        return batch[1;31mVersion[m;
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m49[m[36m:[m    public void setBatch[1;31mVersion[m(int batch[1;31mVersion[m) {
+[35msrc/main/java/com/hrms/backend/dto/ReconciliationReportDto.java[m[36m:[m[32m50[m[36m:[m        this.batch[1;31mVersion[m = batch[1;31mVersion[m;
+[35msrc/main/java/com/hrms/backend/entity/AuditLog.java[m[36m:[m[32m7[m[36m:[m@Table(name = "[1;31maudit_logs[m")
+[35msrc/main/java/com/hrms/backend/entity/AuditLog.java[m[36m:[m[32m8[m[36m:[mpublic class [1;31mAuditLog[m {
+[35msrc/main/java/com/hrms/backend/entity/AuditLog.java[m[36m:[m[32m32[m[36m:[m    public [1;31mAuditLog[m() {}
+[35msrc/main/java/com/hrms/backend/entity/AuditLog.java[m[36m:[m[32m34[m[36m:[m    public [1;31mAuditLog[m(String action, String entityType, Long entityId, String performedBy, String details) {
+[35msrc/main/java/com/hrms/backend/entity/PayrollAuditLog.java[m[36m:[m[32m7[m[36m:[m@Table(name = "payroll_[1;31maudit_logs[m")
+[35msrc/main/java/com/hrms/backend/entity/PayrollAuditLog.java[m[36m:[m[32m8[m[36m:[mpublic class Payroll[1;31mAuditLog[m {
+[35msrc/main/java/com/hrms/backend/entity/PayrollAuditLog.java[m[36m:[m[32m44[m[36m:[m    public Payroll[1;31mAuditLog[m() {
+[35msrc/main/java/com/hrms/backend/entity/PayrollBatch.java[m[36m:[m[32m11[m[36m:[m    uniqueConstraints = @UniqueConstraint(columnNames = {"payroll_month", "[1;31mversion[m"})
+[35msrc/main/java/com/hrms/backend/entity/PayrollBatch.java[m[36m:[m[32m29[m[36m:[m    @Column(name = "[1;31mversion[m", nullable = false)
+[35msrc/main/java/com/hrms/backend/entity/PayrollBatch.java[m[36m:[m[32m30[m[36m:[m    private Integer [1;31mversion[m = 1;
+[35msrc/main/java/com/hrms/backend/entity/PayrollBatch.java[m[36m:[m[32m81[m[36m:[m        this.[1;31mversion[m = 1;
+[35msrc/main/java/com/hrms/backend/entity/PayrollBatch.java[m[36m:[m[32m92[m[36m:[m    public Integer get[1;31mVersion[m() { return [1;31mversion[m; }
+[35msrc/main/java/com/hrms/backend/entity/PayrollBatch.java[m[36m:[m[32m93[m[36m:[m    public void set[1;31mVersion[m(Integer [1;31mversion[m) { this.[1;31mversion[m = [1;31mversion[m; }
+[35msrc/main/java/com/hrms/backend/entity/PayrollItem.java[m[36m:[m[32m23[m[36m:[m    private String componentType; // EARNING, DEDUCTION, [1;31mSTATUTORY[m_EMPLOYER
+[35msrc/main/java/com/hrms/backend/entity/StatutoryConfig.java[m[36m:[m[32m8[m[36m:[m@Table(name = "[1;31mstatutory[m_config")
+[35msrc/main/java/com/hrms/backend/entity/StatutoryConfig.java[m[36m:[m[32m9[m[36m:[mpublic class [1;31mStatutory[mConfig {
+[35msrc/main/java/com/hrms/backend/entity/StatutoryConfig.java[m[36m:[m[32m36[m[36m:[m    public [1;31mStatutory[mConfig() {
+[35msrc/main/java/com/hrms/backend/exception/PayrollExceptionHandler.java[m[36m:[m[32m18[m[36m:[m    @ExceptionHandler([1;31mPayrollValidationException[m.class)
+[35msrc/main/java/com/hrms/backend/exception/PayrollExceptionHandler.java[m[36m:[m[32m19[m[36m:[m    public ResponseEntity<?> handlePayrollValidation([1;31mPayrollValidationException[m ex) {
+[35msrc/main/java/com/hrms/backend/exception/PayrollValidationException.java[m[36m:[m[32m3[m[36m:[mpublic class [1;31mPayrollValidationException[m extends RuntimeException {
+[35msrc/main/java/com/hrms/backend/exception/PayrollValidationException.java[m[36m:[m[32m5[m[36m:[m    private static final long serial[1;31mVersion[mUID = 1L;
+[35msrc/main/java/com/hrms/backend/exception/PayrollValidationException.java[m[36m:[m[32m10[m[36m:[m    public [1;31mPayrollValidationException[m(Long employeeId, String errorCode, String message) {
+[35msrc/main/java/com/hrms/backend/repository/AuditLogRepository.java[m[36m:[m[32m3[m[36m:[mimport com.hrms.backend.entity.[1;31mAuditLog[m;
+[35msrc/main/java/com/hrms/backend/repository/AuditLogRepository.java[m[36m:[m[32m8[m[36m:[mpublic interface [1;31mAuditLog[mRepository extends JpaRepository<[1;31mAuditLog[m, Long> {
+[35msrc/main/java/com/hrms/backend/repository/PayrollAuditLogRepository.java[m[36m:[m[32m3[m[36m:[mimport com.hrms.backend.entity.Payroll[1;31mAuditLog[m;
+[35msrc/main/java/com/hrms/backend/repository/PayrollAuditLogRepository.java[m[36m:[m[32m7[m[36m:[mpublic interface Payroll[1;31mAuditLog[mRepository extends JpaRepository<Payroll[1;31mAuditLog[m, Long> {
+[35msrc/main/java/com/hrms/backend/repository/PayrollAuditLogRepository.java[m[36m:[m[32m8[m[36m:[m    List<Payroll[1;31mAuditLog[m> findByPayrollMonthOrderByChangedAtDesc(String payrollMonth);
+[35msrc/main/java/com/hrms/backend/repository/PayrollAuditLogRepository.java[m[36m:[m[32m9[m[36m:[m    List<Payroll[1;31mAuditLog[m> findByPayrollIdOrderByChangedAtDesc(Long payrollId);
+[35msrc/main/java/com/hrms/backend/repository/PayrollBatchRepository.java[m[36m:[m[32m16[m[36m:[m    Optional<PayrollBatch> findTopByPayrollMonthOrderBy[1;31mVersion[mDesc(String payrollMonth);
+[35msrc/main/java/com/hrms/backend/repository/PayrollBatchRepository.java[m[36m:[m[32m18[m[36m:[m    List<PayrollBatch> findByPayrollMonthOrderBy[1;31mVersion[mDesc(String payrollMonth);
+[35msrc/main/java/com/hrms/backend/repository/StatutoryConfigRepository.java[m[36m:[m[32m3[m[36m:[mimport com.hrms.backend.entity.[1;31mStatutory[mConfig;
+[35msrc/main/java/com/hrms/backend/repository/StatutoryConfigRepository.java[m[36m:[m[32m11[m[36m:[mpublic interface [1;31mStatutory[mConfigRepository extends JpaRepository<[1;31mStatutory[mConfig, Long> {
+[35msrc/main/java/com/hrms/backend/repository/StatutoryConfigRepository.java[m[36m:[m[32m14[m[36m:[m        SELECT c FROM [1;31mStatutory[mConfig c
+[35msrc/main/java/com/hrms/backend/repository/StatutoryConfigRepository.java[m[36m:[m[32m21[m[36m:[m    Optional<[1;31mStatutory[mConfig> findEffectiveConfig(@Param("asOfDate") LocalDate asOfDate);
+[35msrc/main/java/com/hrms/backend/security/SecurityConfig.java[m[36m:[m[32m85[m[36m:[m                        "/api/v1/payroll/[1;31mreconcil[me/**",
+[35msrc/main/java/com/hrms/backend/service/DynamicFormulaEngine.java[m[36m:[m[32m3[m[36m:[mimport org.apache.commons.[1;31mjexl[m3.*;
+[35msrc/main/java/com/hrms/backend/service/DynamicFormulaEngine.java[m[36m:[m[32m4[m[36m:[mimport org.apache.commons.[1;31mjexl[m3.introspection.[1;31mJexl[mSandbox;
+[35msrc/main/java/com/hrms/backend/service/DynamicFormulaEngine.java[m[36m:[m[32m14[m[36m:[m    private final [1;31mJexl[mEngine [1;31mjexl[m;
+[35msrc/main/java/com/hrms/backend/service/DynamicFormulaEngine.java[m[36m:[m[32m17[m[36m:[m        [1;31mJexl[mSandbox sandbox = new [1;31mJexl[mSandbox(false); // blocks arbitrary Java class access
+[35msrc/main/java/com/hrms/backend/service/DynamicFormulaEngine.java[m[36m:[m[32m18[m[36m:[m        this.[1;31mjexl[m = new [1;31mJexl[mBuilder()
+[35msrc/main/java/com/hrms/backend/service/DynamicFormulaEngine.java[m[36m:[m[32m31[m[36m:[m            [1;31mJexl[mExpression expression = [1;31mjexl[m.createExpression(formulaString.trim());
+[35msrc/main/java/com/hrms/backend/service/DynamicFormulaEngine.java[m[36m:[m[32m32[m[36m:[m            [1;31mJexl[mContext context = new MapContext();
+[35msrc/main/java/com/hrms/backend/service/DynamicFormulaEngine.java[m[36m:[m[32m41[m[36m:[m        } catch ([1;31mJexl[mException ex) {
+[35msrc/main/java/com/hrms/backend/service/PayrollAuditService.java[m[36m:[m[32m3[m[36m:[mimport com.hrms.backend.entity.Payroll[1;31mAuditLog[m;
+[35msrc/main/java/com/hrms/backend/service/PayrollAuditService.java[m[36m:[m[32m4[m[36m:[mimport com.hrms.backend.repository.Payroll[1;31mAuditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/service/PayrollAuditService.java[m[36m:[m[32m14[m[36m:[m    private final Payroll[1;31mAuditLog[mRepository [1;31mauditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/service/PayrollAuditService.java[m[36m:[m[32m16[m[36m:[m    public PayrollAuditService(Payroll[1;31mAuditLog[mRepository [1;31mauditLog[mRepository) {
+[35msrc/main/java/com/hrms/backend/service/PayrollAuditService.java[m[36m:[m[32m17[m[36m:[m        this.[1;31mauditLog[mRepository = [1;31mauditLog[mRepository;
+[35msrc/main/java/com/hrms/backend/service/PayrollAuditService.java[m[36m:[m[32m39[m[36m:[m        Payroll[1;31mAuditLog[m log = new Payroll[1;31mAuditLog[m();
+[35msrc/main/java/com/hrms/backend/service/PayrollAuditService.java[m[36m:[m[32m51[m[36m:[m        [1;31mauditLog[mRepository.save(log);
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m31[m[36m:[m        return payrollBatchRepository.findTopByPayrollMonthOrderBy[1;31mVersion[mDesc(payrollMonth)
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m36[m[36m:[m    // Task N-23: Fetch full [1;31mversion[m history for a month
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m37[m[36m:[m    public List<PayrollBatch> getBatch[1;31mVersion[ms(String payrollMonth) {
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m38[m[36m:[m        return payrollBatchRepository.findByPayrollMonthOrderBy[1;31mVersion[mDesc(payrollMonth);
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m58[m[36m:[m        if (payrollBatchRepository.findTopByPayrollMonthOrderBy[1;31mVersion[mDesc(payrollMonth).isPresent()) {
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m63[m[36m:[m        return save[1;31mVersion[medBatch(payrollMonth, 1, createdBy);
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m66[m[36m:[m    // Task N-23: Creates an immutable new [1;31mversion[m (v1 -> v2 -> v3) whenever payroll is re-processed
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m68[m[36m:[m    public PayrollBatch createNext[1;31mVersion[mBatch(String payrollMonth, String createdBy) {
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m72[m[36m:[m        Optional<PayrollBatch> latest = payrollBatchRepository.findTopByPayrollMonthOrderBy[1;31mVersion[mDesc(payrollMonth);
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m73[m[36m:[m        int next[1;31mVersion[m = latest.map(b -> (b.get[1;31mVersion[m() != null ? b.get[1;31mVersion[m() : 1) + 1).orElse(1);
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m75[m[36m:[m        return save[1;31mVersion[medBatch(payrollMonth, next[1;31mVersion[m, createdBy);
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m78[m[36m:[m    private PayrollBatch save[1;31mVersion[medBatch(String payrollMonth, int [1;31mversion[m, String createdBy) {
+[35msrc/main/java/com/hrms/backend/service/PayrollBatchService.java[m[36m:[m[32m81[m[36m:[m        batch.set[1;31mVersion[m([1;31mversion[m);
+[35msrc/main/java/com/hrms/backend/service/PayrollBulkInsertService.java[m[36m:[m[32m3[m[36m:[mimport org.springframework.jdbc.core.[1;31mJdbcTemplate[m;
+[35msrc/main/java/com/hrms/backend/service/PayrollBulkInsertService.java[m[36m:[m[32m13[m[36m:[m    private final [1;31mJdbcTemplate[m [1;31mjdbcTemplate[m;
+[35msrc/main/java/com/hrms/backend/service/PayrollBulkInsertService.java[m[36m:[m[32m15[m[36m:[m    public PayrollBulkInsertService([1;31mJdbcTemplate[m [1;31mjdbcTemplate[m) {
+[35msrc/main/java/com/hrms/backend/service/PayrollBulkInsertService.java[m[36m:[m[32m16[m[36m:[m        this.[1;31mjdbcTemplate[m = [1;31mjdbcTemplate[m;
+[35msrc/main/java/com/hrms/backend/service/PayrollBulkInsertService.java[m[36m:[m[32m33[m[36m:[m        [1;31mjdbcTemplate[m.[1;31mbatchUpdate[m(sql, items, 500, (ps, item) -> {
+[35msrc/main/java/com/hrms/backend/service/PayrollProcessingService.java[m[36m:[m[32m4[m[36m:[mimport com.hrms.backend.exception.[1;31mPayrollValidationException[m;
+[35msrc/main/java/com/hrms/backend/service/PayrollProcessingService.java[m[36m:[m[32m84[m[36m:[m        // Assert month is not LOCKED and create next [1;31mversion[med batch (v1 -> v2)
+[35msrc/main/java/com/hrms/backend/service/PayrollProcessingService.java[m[36m:[m[32m85[m[36m:[m        PayrollBatch batch = payrollBatchService.createNext[1;31mVersion[mBatch(monthStr, "SYSTEM");
+[35msrc/main/java/com/hrms/backend/service/PayrollProcessingService.java[m[36m:[m[32m132[m[36m:[m            } catch ([1;31mPayrollValidationException[m ex) {
+[35msrc/main/java/com/hrms/backend/service/PayrollProcessingService.java[m[36m:[m[32m225[m[36m:[m        response.put("batch[1;31mVersion[m", batch.get[1;31mVersion[m());
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m3[m[36m:[mimport com.hrms.backend.dto.[1;31mReconcil[miationReportDto;
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m4[m[36m:[mimport com.hrms.backend.dto.[1;31mReconcil[miationReportDto.EmployeeDiscrepancy;
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m5[m[36m:[mimport org.springframework.jdbc.core.[1;31mJdbcTemplate[m;
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m14[m[36m:[mpublic class Payroll[1;31mReconcil[miationService {
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m16[m[36m:[m    private final [1;31mJdbcTemplate[m [1;31mjdbcTemplate[m;
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m18[m[36m:[m    public Payroll[1;31mReconcil[miationService([1;31mJdbcTemplate[m [1;31mjdbcTemplate[m) {
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m19[m[36m:[m        this.[1;31mjdbcTemplate[m = [1;31mjdbcTemplate[m;
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m22[m[36m:[m    public [1;31mReconcil[miationReportDto [1;31mreconcil[meMonth(String payrollMonth) {
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m29[m[36m:[m                   COALESCE(pb.[1;31mversion[m, 1) AS batch_[1;31mversion[m
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m40[m[36m:[m        final int[] [1;31mversion[mHolder = {1};
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m42[m[36m:[m        [1;31mjdbcTemplate[m.query(sql, rs -> {
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m43[m[36m:[m            [1;31mversion[mHolder[0] = rs.getInt("batch_[1;31mversion[m");
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m71[m[36m:[m        return new [1;31mReconcil[miationReportDto(
+[35msrc/main/java/com/hrms/backend/service/PayrollReconciliationService.java[m[36m:[m[32m73[m[36m:[m                [1;31mversion[mHolder[0],
+[35msrc/main/java/com/hrms/backend/service/PayrollValidationService.java[m[36m:[m[32m3[m[36m:[mimport com.hrms.backend.exception.[1;31mPayrollValidationException[m;
+[35msrc/main/java/com/hrms/backend/service/PayrollValidationService.java[m[36m:[m[32m15[m[36m:[m            throw new [1;31mPayrollValidationException[m(employeeId, "MISSING_BANK_ACCOUNT",
+[35msrc/main/java/com/hrms/backend/service/PayrollValidationService.java[m[36m:[m[32m19[m[36m:[m            throw new [1;31mPayrollValidationException[m(employeeId, "INVALID_PAN_FORMAT",
+[35msrc/main/java/com/hrms/backend/service/PayrollValidationService.java[m[36m:[m[32m23[m[36m:[m            throw new [1;31mPayrollValidationException[m(employeeId, "INVALID_LOP_DAYS",
+[35msrc/main/java/com/hrms/backend/service/PayslipService.java[m[36m:[m[32m6[m[36m:[mimport com.hrms.backend.entity.[1;31mStatutory[mConfig;
+[35msrc/main/java/com/hrms/backend/service/PayslipService.java[m[36m:[m[32m39[m[36m:[m    private final [1;31mStatutory[mConfigService [1;31mstatutory[mConfigService;
+[35msrc/main/java/com/hrms/backend/service/PayslipService.java[m[36m:[m[32m43[m[36m:[m                          [1;31mStatutory[mConfigService [1;31mstatutory[mConfigService) {
+[35msrc/main/java/com/hrms/backend/service/PayslipService.java[m[36m:[m[32m46[m[36m:[m        this.[1;31mstatutory[mConfigService = [1;31mstatutory[mConfigService;
+[35msrc/main/java/com/hrms/backend/service/PayslipService.java[m[36m:[m[32m150[m[36m:[m        [1;31mStatutory[mConfig config = [1;31mstatutory[mConfigService.getActiveConfig(LocalDate.now());
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m6[m[36m:[mimport com.hrms.backend.entity.[1;31mStatutory[mConfig;
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m33[m[36m:[m    private final [1;31mStatutory[mConfigService [1;31mstatutory[mConfigService;
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m40[m[36m:[m        this.[1;31mstatutory[mConfigService = null;
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m48[m[36m:[m            [1;31mStatutory[mConfigService [1;31mstatutory[mConfigService,
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m53[m[36m:[m        this.[1;31mstatutory[mConfigService = [1;31mstatutory[mConfigService;
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m100[m[36m:[m    // Tasks N-17 & N-27: PF using live DB [1;31mStatutory[mConfig
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m111[m[36m:[m        if ([1;31mstatutory[mConfigService != null) {
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m112[m[36m:[m            [1;31mStatutory[mConfig cfg =
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m113[m[36m:[m                    [1;31mstatutory[mConfigService.getActiveConfig(LocalDate.now());
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m131[m[36m:[m    // Tasks N-17 & N-27: ESI using live DB [1;31mStatutory[mConfig
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m142[m[36m:[m        if ([1;31mstatutory[mConfigService != null) {
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m143[m[36m:[m            [1;31mStatutory[mConfig cfg =
+[35msrc/main/java/com/hrms/backend/service/SalaryCalculationService.java[m[36m:[m[32m144[m[36m:[m                    [1;31mstatutory[mConfigService.getActiveConfig(LocalDate.now());
+[35msrc/main/java/com/hrms/backend/service/StatutoryConfigService.java[m[36m:[m[32m4[m[36m:[mimport com.hrms.backend.entity.[1;31mStatutory[mConfig;
+[35msrc/main/java/com/hrms/backend/service/StatutoryConfigService.java[m[36m:[m[32m6[m[36m:[mimport com.hrms.backend.repository.[1;31mStatutory[mConfigRepository;
+[35msrc/main/java/com/hrms/backend/service/StatutoryConfigService.java[m[36m:[m[32m15[m[36m:[mpublic class [1;31mStatutory[mConfigService {
+[35msrc/main/java/com/hrms/backend/service/StatutoryConfigService.java[m[36m:[m[32m17[m[36m:[m    private final [1;31mStatutory[mConfigRepository configRepository;
+[35msrc/main/java/com/hrms/backend/service/StatutoryConfigService.java[m[36m:[m[32m20[m[36m:[m    public [1;31mStatutory[mConfigService(
+[35msrc/main/java/com/hrms/backend/service/StatutoryConfigService.java[m[36m:[m[32m21[m[36m:[m            [1;31mStatutory[mConfigRepository configRepository,
+[35msrc/main/java/com/hrms/backend/service/StatutoryConfigService.java[m[36m:[m[32m28[m[36m:[m    public [1;31mStatutory[mConfig getActiveConfig(LocalDate asOfDate) {
+[35msrc/main/java/com/hrms/backend/service/StatutoryConfigService.java[m[36m:[m[32m31[m[36m:[m                    [1;31mStatutory[mConfig defaults = new [1;31mStatutory[mConfig();
+[35msrc/main/java/com/hrms/backend/service/StatutoryConfigService.java[m[36m:[m[32m43[m[36m:[m    public [1;31mStatutory[mConfig saveConfig([1;31mStatutory[mConfig incoming) {
