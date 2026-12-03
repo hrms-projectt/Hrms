@@ -24,6 +24,7 @@ public class PayrollController {
     private final SalaryComponentRepository componentRepository;
     private final SalaryStructureRepository structureRepository;
     private final PayrollRepository payrollRepository;
+    private final PayrollBatchRepository payrollBatchRepository;
     private final AuditLogRepository auditLogRepository;
     private final PayrollProcessingService payrollService;
     private final PayrollAuditService payrollAuditService;
@@ -36,6 +37,7 @@ public class PayrollController {
     public PayrollController(SalaryComponentRepository componentRepository,
                              SalaryStructureRepository structureRepository,
                              PayrollRepository payrollRepository,
+                             PayrollBatchRepository payrollBatchRepository,
                              AuditLogRepository auditLogRepository,
                              PayrollProcessingService payrollService,
                              PayrollAuditService payrollAuditService,
@@ -47,6 +49,7 @@ public class PayrollController {
         this.componentRepository = componentRepository;
         this.structureRepository = structureRepository;
         this.payrollRepository = payrollRepository;
+        this.payrollBatchRepository = payrollBatchRepository;
         this.auditLogRepository = auditLogRepository;
         this.payrollService = payrollService;
         this.payrollAuditService = payrollAuditService;
@@ -111,10 +114,18 @@ public class PayrollController {
         return ResponseEntity.ok(payrollService.processMonthlyPayrollWithSummary(month));
     }
 
+    // N-31: Returns payroll records for the latest batch version of the month
     @GetMapping("/draft/{month}")
     public ResponseEntity<?> getDraftPayrolls(@PathVariable String month) {
-        List<Payroll> drafts = payrollRepository.findByPayrollMonth(month);
-        return ResponseEntity.ok(drafts);
+        return payrollBatchRepository.findTopByPayrollMonthOrderByVersionDesc(month)
+                .map(latest -> ResponseEntity.ok(payrollRepository.findByBatchId(latest.getId())))
+                .orElseGet(() -> ResponseEntity.ok(List.of()));
+    }
+
+    // N-31: Fetch payroll records for any specific historical batch version
+    @GetMapping("/batches/{batchId}/records")
+    public ResponseEntity<?> getPayrollsByBatch(@PathVariable Long batchId) {
+        return ResponseEntity.ok(payrollRepository.findByBatchId(batchId));
     }
 
     @PutMapping("/{id}/adjust")

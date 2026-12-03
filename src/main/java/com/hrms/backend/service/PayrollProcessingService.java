@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
@@ -74,8 +75,9 @@ public class PayrollProcessingService {
 
     @Transactional
     public List<Payroll> processMonthlyPayroll(String monthStr) {
-        processMonthlyPayrollWithSummary(monthStr);
-        return payrollRepository.findByPayrollMonth(monthStr);
+        Map<String, Object> summary = processMonthlyPayrollWithSummary(monthStr);
+        Long batchId = (Long) summary.get("batchId");
+        return payrollRepository.findByBatchId(batchId);
     }
 
     @Transactional
@@ -87,15 +89,9 @@ public class PayrollProcessingService {
             throw new IllegalArgumentException("Invalid payroll month. Expected YYYY-MM.");
         }
 
-        // Assert month is not LOCKED and create next versioned batch (v1 -> v2)
+        // N-31: Assert month is not LOCKED and create a new immutable versioned batch (v1 -> v2 -> v3)
+        // Historical payroll records from previous versions remain untouched in the database.
         PayrollBatch batch = payrollBatchService.createNextVersionBatch(monthStr, "SYSTEM");
-
-        // Prevent duplicate payroll rows when re-running the same unlocked month (updated in Commit 2 / N-31)
-        List<Payroll> existingForMonth = payrollRepository.findByPayrollMonth(monthStr);
-        if (!existingForMonth.isEmpty()) {
-            payrollRepository.deleteAll(existingForMonth);
-            payrollRepository.flush();
-        }
 
         LocalDate startOfMonth = ym.atDay(1);
         LocalDate endOfMonth = ym.atEndOfMonth();
@@ -105,7 +101,36 @@ public class PayrollProcessingService {
         List<SalaryStructure> allStructures = structureRepository.findAll();
         SalaryStructure fallbackStructure = allStructures.isEmpty() ? null : allStructures.get(0);
 
-        // N-30: Fetch all mid-month salary revisions for this payroll month in one query
+        // N-33: Pre-index salary structures by designation (O(1) lookup per employee)
+        Map<String, SalaryStructure> structureByDesignation = new HashMap<>();
+        for (SalaryStructure s : allStructures) {
+            if (s.getDesignation() != null && !s.getDesignation().isBlank()) {
+                structureByDesignation.putIfAbsent(s.getDesignation().trim().toLowerCase(), s);
+            }
+        }
+
+        // N-33: Fetch all approved leaves overlapping this month in ONE query (eliminates N+1 per employee)
+        Map<Long, Double> lopDaysByEmployee = new HashMap<>();
+        List<LeaveRequest> approvedLeaves = leaveRequestRepository
+                .findByStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqual("APPROVED", endOfMonth, startOfMonth);
+        for (LeaveRequest leave : approvedLeaves) {
+            String type = leave.getLeaveType();
+            if ("UNPAID".equalsIgnoreCase(type) || "LOP".equalsIgnoreCase(type)) {
+                double days;
+                if (leave.getStartDate() != null && leave.getEndDate() != null) {
+                    LocalDate overlapStart = leave.getStartDate().isAfter(startOfMonth) ? leave.getStartDate() : startOfMonth;
+                    LocalDate overlapEnd = leave.getEndDate().isBefore(endOfMonth) ? leave.getEndDate() : endOfMonth;
+                    double overlapDays = ChronoUnit.DAYS.between(overlapStart, overlapEnd) + 1;
+                    double recorded = leave.getTotalDays();
+                    days = (recorded > 0 && recorded < overlapDays) ? recorded : overlapDays;
+                } else {
+                    days = leave.getTotalDays();
+                }
+                lopDaysByEmployee.merge(leave.getEmployeeId(), days, Double::sum);
+            }
+        }
+
+        // N-30: Fetch all mid-month salary revisions for this payroll month in ONE query
         Map<Long, List<SalaryRevision>> revisionsByEmployee = new HashMap<>();
         for (SalaryRevision rev : salaryRevisionRepository
                 .findByEffectiveDateBetweenOrderByEffectiveDateAsc(startOfMonth, endOfMonth)) {
@@ -114,8 +139,8 @@ public class PayrollProcessingService {
                     .add(rev);
         }
 
-        List<Payroll> payrollHeaders = new ArrayList<>();
-        List<BreakdownEntry> breakdowns = new ArrayList<>();
+        List<Payroll> payrollHeaders = new ArrayList<>(employees.size());
+        List<BreakdownEntry> breakdowns = new ArrayList<>(employees.size());
         List<PayrollErrorItem> errors = new ArrayList<>();
 
         double batchTotalGross = 0.0;
@@ -127,14 +152,7 @@ public class PayrollProcessingService {
                 continue;
             }
 
-            List<LeaveRequest> approvedLeaves = leaveRequestRepository
-                    .findByEmployeeIdAndStatusAndStartDateGreaterThanEqualAndEndDateLessThanEqual(
-                            emp.getId(), "APPROVED", startOfMonth, endOfMonth);
-
-            int lopDays = (int) Math.round(approvedLeaves.stream()
-                    .filter(l -> "UNPAID".equalsIgnoreCase(l.getLeaveType()))
-                    .mapToDouble(LeaveRequest::getTotalDays)
-                    .sum());
+            int lopDays = (int) Math.round(lopDaysByEmployee.getOrDefault(emp.getId(), 0.0));
 
             try {
                 payrollValidationService.validateEmployeeForPayroll(
@@ -154,12 +172,9 @@ public class PayrollProcessingService {
                 continue;
             }
 
-            SalaryStructure matchedStructure = allStructures.stream()
-                    .filter(s -> s.getDesignation() != null
-                            && emp.getDesignation() != null
-                            && s.getDesignation().equalsIgnoreCase(emp.getDesignation()))
-                    .findFirst()
-                    .orElse(fallbackStructure);
+            SalaryStructure matchedStructure = (emp.getDesignation() != null)
+                    ? structureByDesignation.getOrDefault(emp.getDesignation().trim().toLowerCase(), fallbackStructure)
+                    : fallbackStructure;
 
             // N-30: Auto-calculate mid-month revision arrears
             BigDecimal arrearsAmount = BigDecimal.ZERO;
@@ -208,7 +223,8 @@ public class PayrollProcessingService {
 
         List<Payroll> savedPayrolls = payrollRepository.saveAllAndFlush(payrollHeaders);
 
-        List<PayrollItemRow> itemRows = new ArrayList<>();
+        // N-33: JDBC Batch Insert all payroll_items in chunks of 500
+        List<PayrollItemRow> itemRows = new ArrayList<>(savedPayrolls.size() * 7);
         for (int i = 0; i < savedPayrolls.size(); i++) {
             Long payrollId = savedPayrolls.get(i).getId();
             Map<String, Object> calc = breakdowns.get(i).values();
@@ -234,7 +250,7 @@ public class PayrollProcessingService {
         batch.setTotalNet(finalNet);
         payrollBatchRepository.save(batch);
 
-        List<PayrollRecordItem> recordSummaries = new ArrayList<>();
+        List<PayrollRecordItem> recordSummaries = new ArrayList<>(savedPayrolls.size());
         for (Payroll p : savedPayrolls) {
             recordSummaries.add(new PayrollRecordItem(
                     p.getId(),
