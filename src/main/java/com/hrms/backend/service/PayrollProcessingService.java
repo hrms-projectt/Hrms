@@ -46,6 +46,7 @@ public class PayrollProcessingService {
     private final PayrollBulkInsertService payrollBulkInsertService;
     private final SalaryRevisionRepository salaryRevisionRepository;
     private final ArrearsCalculationService arrearsCalculationService;
+    private final PayrollProcessingErrorRepository payrollProcessingErrorRepository;
 
     public PayrollProcessingService(
             EmployeeRepository employeeRepository,
@@ -58,7 +59,8 @@ public class PayrollProcessingService {
             PayrollValidationService payrollValidationService,
             PayrollBulkInsertService payrollBulkInsertService,
             SalaryRevisionRepository salaryRevisionRepository,
-            ArrearsCalculationService arrearsCalculationService
+            ArrearsCalculationService arrearsCalculationService,
+            PayrollProcessingErrorRepository payrollProcessingErrorRepository
     ) {
         this.employeeRepository = employeeRepository;
         this.structureRepository = structureRepository;
@@ -71,6 +73,7 @@ public class PayrollProcessingService {
         this.payrollBulkInsertService = payrollBulkInsertService;
         this.salaryRevisionRepository = salaryRevisionRepository;
         this.arrearsCalculationService = arrearsCalculationService;
+        this.payrollProcessingErrorRepository = payrollProcessingErrorRepository;
     }
 
     @Transactional
@@ -90,7 +93,6 @@ public class PayrollProcessingService {
         }
 
         // N-31: Assert month is not LOCKED and create a new immutable versioned batch (v1 -> v2 -> v3)
-        // Historical payroll records from previous versions remain untouched in the database.
         PayrollBatch batch = payrollBatchService.createNextVersionBatch(monthStr, "SYSTEM");
 
         LocalDate startOfMonth = ym.atDay(1);
@@ -101,7 +103,6 @@ public class PayrollProcessingService {
         List<SalaryStructure> allStructures = structureRepository.findAll();
         SalaryStructure fallbackStructure = allStructures.isEmpty() ? null : allStructures.get(0);
 
-        // N-33: Pre-index salary structures by designation (O(1) lookup per employee)
         Map<String, SalaryStructure> structureByDesignation = new HashMap<>();
         for (SalaryStructure s : allStructures) {
             if (s.getDesignation() != null && !s.getDesignation().isBlank()) {
@@ -109,7 +110,6 @@ public class PayrollProcessingService {
             }
         }
 
-        // N-33: Fetch all approved leaves overlapping this month in ONE query (eliminates N+1 per employee)
         Map<Long, Double> lopDaysByEmployee = new HashMap<>();
         List<LeaveRequest> approvedLeaves = leaveRequestRepository
                 .findByStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqual("APPROVED", endOfMonth, startOfMonth);
@@ -130,7 +130,6 @@ public class PayrollProcessingService {
             }
         }
 
-        // N-30: Fetch all mid-month salary revisions for this payroll month in ONE query
         Map<Long, List<SalaryRevision>> revisionsByEmployee = new HashMap<>();
         for (SalaryRevision rev : salaryRevisionRepository
                 .findByEffectiveDateBetweenOrderByEffectiveDateAsc(startOfMonth, endOfMonth)) {
@@ -176,7 +175,6 @@ public class PayrollProcessingService {
                     ? structureByDesignation.getOrDefault(emp.getDesignation().trim().toLowerCase(), fallbackStructure)
                     : fallbackStructure;
 
-            // N-30: Auto-calculate mid-month revision arrears
             BigDecimal arrearsAmount = BigDecimal.ZERO;
             for (SalaryRevision rev : revisionsByEmployee.getOrDefault(emp.getId(), List.of())) {
                 arrearsAmount = arrearsAmount.add(
@@ -223,7 +221,6 @@ public class PayrollProcessingService {
 
         List<Payroll> savedPayrolls = payrollRepository.saveAllAndFlush(payrollHeaders);
 
-        // N-33: JDBC Batch Insert all payroll_items in chunks of 500
         List<PayrollItemRow> itemRows = new ArrayList<>(savedPayrolls.size() * 7);
         for (int i = 0; i < savedPayrolls.size(); i++) {
             Long payrollId = savedPayrolls.get(i).getId();
@@ -250,6 +247,21 @@ public class PayrollProcessingService {
         batch.setTotalNet(finalNet);
         payrollBatchRepository.save(batch);
 
+        if (!errors.isEmpty()) {
+            List<PayrollProcessingError> errorEntities = new ArrayList<>(errors.size());
+            for (PayrollErrorItem err : errors) {
+                errorEntities.add(new PayrollProcessingError(
+                        batch.getId(),
+                        monthStr,
+                        err.employeeId(),
+                        err.employeeName(),
+                        err.errorCode(),
+                        err.reason()
+                ));
+            }
+            payrollProcessingErrorRepository.saveAll(errorEntities);
+        }
+
         List<PayrollRecordItem> recordSummaries = new ArrayList<>(savedPayrolls.size());
         for (Payroll p : savedPayrolls) {
             recordSummaries.add(new PayrollRecordItem(
@@ -273,6 +285,21 @@ public class PayrollProcessingService {
         response.put("records", recordSummaries);
         response.put("errors", errors);
         return response;
+    }
+
+    @Transactional(readOnly = true)
+    public List<PayrollErrorItem> getProcessingErrorsForMonth(String monthStr) {
+        return payrollBatchRepository.findTopByPayrollMonthOrderByVersionDesc(monthStr)
+                .map(latestBatch -> payrollProcessingErrorRepository.findByBatchIdOrderByIdAsc(latestBatch.getId())
+                        .stream()
+                        .map(e -> new PayrollErrorItem(
+                                e.getEmployeeId(),
+                                e.getEmployeeName(),
+                                e.getErrorCode(),
+                                e.getReason()
+                        ))
+                        .toList())
+                .orElseGet(List::of);
     }
 
     private void addRowIfPositive(List<PayrollItemRow> rows, Long payrollId, String name, String type, Object rawAmount) {

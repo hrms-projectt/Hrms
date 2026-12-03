@@ -16,6 +16,7 @@ import java.time.YearMonth;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/v1/payroll")
@@ -85,24 +86,24 @@ public class PayrollController {
 
     @PostMapping("/structure")
     public ResponseEntity<?> saveSalaryStructure(@RequestBody SalaryStructure structure) {
-        if (structure.getDesignation() == null || structure.getDesignation().trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Designation is required"));
-        }
-        if (structure.getComponents() == null || structure.getComponents().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "At least one salary component is required"));
+        ResponseEntity<?> validationError = validateSalaryStructure(structure);
+        if (validationError != null) {
+            return validationError;
         }
 
-        double calculatedSum = structure.getComponents().values().stream()
-                .mapToDouble(Double::doubleValue)
-                .sum();
+        String trimmedDesignation = structure.getDesignation().trim();
+        double calculatedSum = calculateComponentsSum(structure.getComponents());
 
-        if (structure.getTotalEarnings() != null && Math.abs(structure.getTotalEarnings() - calculatedSum) > 0.01) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Validation failed: totalEarnings (" + structure.getTotalEarnings() +
-                            ") does not equal sum of components (" + calculatedSum + ")"
-            ));
+        Optional<SalaryStructure> existingOpt = structureRepository.findByDesignationIgnoreCase(trimmedDesignation);
+        if (existingOpt.isPresent()) {
+            SalaryStructure existing = existingOpt.get();
+            existing.setDesignation(trimmedDesignation);
+            existing.setComponents(new LinkedHashMap<>(structure.getComponents()));
+            existing.setTotalEarnings(calculatedSum);
+            return ResponseEntity.ok(structureRepository.save(existing));
         }
 
+        structure.setDesignation(trimmedDesignation);
         structure.setTotalEarnings(calculatedSum);
         return ResponseEntity.status(HttpStatus.CREATED).body(structureRepository.save(structure));
     }
@@ -113,9 +114,48 @@ public class PayrollController {
         return ResponseEntity.ok(structures);
     }
 
+    @GetMapping("/structure/{designation}")
+    public ResponseEntity<?> getStructureByDesignation(@PathVariable String designation) {
+        return structureRepository.findByDesignationIgnoreCase(designation.trim())
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("message", "Salary structure not found for designation: " + designation)));
+    }
+
+    @PutMapping("/structure/{id}")
+    public ResponseEntity<?> updateSalaryStructure(@PathVariable Long id, @RequestBody SalaryStructure structure) {
+        SalaryStructure existing = structureRepository.findById(id).orElse(null);
+        if (existing == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", "Salary structure not found with id: " + id));
+        }
+
+        ResponseEntity<?> validationError = validateSalaryStructure(structure);
+        if (validationError != null) {
+            return validationError;
+        }
+
+        String trimmedDesignation = structure.getDesignation().trim();
+        Optional<SalaryStructure> duplicate = structureRepository.findByDesignationIgnoreCase(trimmedDesignation);
+        if (duplicate.isPresent() && !duplicate.get().getId().equals(id)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("message", "Another salary structure already exists for designation: " + trimmedDesignation));
+        }
+
+        existing.setDesignation(trimmedDesignation);
+        existing.setComponents(new LinkedHashMap<>(structure.getComponents()));
+        existing.setTotalEarnings(calculateComponentsSum(structure.getComponents()));
+        return ResponseEntity.ok(structureRepository.save(existing));
+    }
+
     @PostMapping("/process/{month}")
     public ResponseEntity<?> processPayroll(@PathVariable String month) {
         return ResponseEntity.ok(payrollService.processMonthlyPayrollWithSummary(month));
+    }
+
+    @GetMapping("/process/{month}/errors")
+    public ResponseEntity<List<PayrollProcessingService.PayrollErrorItem>> getPayrollProcessErrors(@PathVariable String month) {
+        return ResponseEntity.ok(payrollService.getProcessingErrorsForMonth(month));
     }
 
     // N-31: Returns payroll records for the latest batch version of the month
@@ -250,6 +290,29 @@ public class PayrollController {
     @GetMapping("/revisions/{employeeId}")
     public ResponseEntity<List<SalaryRevision>> getEmployeeRevisions(@PathVariable Long employeeId) {
         return ResponseEntity.ok(salaryRevisionRepository.findByEmployeeIdOrderByEffectiveDateDesc(employeeId));
+    }
+
+    private ResponseEntity<?> validateSalaryStructure(SalaryStructure structure) {
+        if (structure.getDesignation() == null || structure.getDesignation().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Designation is required"));
+        }
+        if (structure.getComponents() == null || structure.getComponents().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "At least one salary component is required"));
+        }
+        double calculatedSum = calculateComponentsSum(structure.getComponents());
+        if (structure.getTotalEarnings() != null && Math.abs(structure.getTotalEarnings() - calculatedSum) > 0.01) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Validation failed: totalEarnings (" + structure.getTotalEarnings() +
+                            ") does not equal sum of components (" + calculatedSum + ")"
+            ));
+        }
+        return null;
+    }
+
+    private double calculateComponentsSum(Map<String, Double> components) {
+        return components.values().stream()
+                .mapToDouble(Double::doubleValue)
+                .sum();
     }
 
     private double parseDoubleOrDefault(Object raw, double fallback) {

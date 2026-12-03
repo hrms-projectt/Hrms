@@ -129,7 +129,6 @@ export default function SalaryStructurePage() {
       rows.forEach((r) => {
   if (r.type === "EARNING") components[r.name.trim()] = amountOf(r);
 });
-      });
       await createSalaryStructure({
         designation: designation.trim(),
         totalEarnings: totals.earnings,
