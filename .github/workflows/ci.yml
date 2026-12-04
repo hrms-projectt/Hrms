@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Looks for passwords and keys in the code.
+  # On a pull request it scans only the commits of that pull request.
+  # Started by hand (Actions tab > ci > Run workflow) it scans the whole history.
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan for secrets
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            ./gitleaks detect --source . --redact --verbose --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            ./gitleaks detect --source . --redact --verbose
+          fi
+
+  # Checks the frontend code style. (Tests and the production build run in build.yml.)
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hrms-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: hrms-frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
