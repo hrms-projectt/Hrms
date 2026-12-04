@@ -24,6 +24,7 @@ import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,10 +35,15 @@ import static org.junit.jupiter.api.Assertions.*;
     "spring.datasource.username=sa",
     "spring.datasource.password=",
     "spring.jpa.hibernate.ddl-auto=create-drop",
+    "spring.jpa.properties.hibernate.jdbc.time_zone=Asia/Kolkata",
     "spring.flyway.enabled=false",
     "app.storage.type=local"
 })
 class ShiftsAndAttendanceAggregationTest {
+
+    static {
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
+    }
 
     @Autowired
     private ShiftRepository shiftRepository;
