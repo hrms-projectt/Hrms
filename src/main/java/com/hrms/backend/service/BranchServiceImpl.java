@@ -1,11 +1,13 @@
 package com.hrms.backend.service;
 
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+
 import com.hrms.backend.entity.Branch;
 import com.hrms.backend.entity.Organization;
 import com.hrms.backend.repository.BranchRepository;
 import com.hrms.backend.repository.OrganizationRepository;
-import org.springframework.stereotype.Service;
-import java.util.List;
 
 @Service
 public class BranchServiceImpl implements BranchService {

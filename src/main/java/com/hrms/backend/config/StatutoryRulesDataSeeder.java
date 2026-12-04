@@ -1,17 +1,18 @@
 
 package com.hrms.backend.config;
 
-import com.hrms.backend.entity.ProfessionalTaxSlab;
-import com.hrms.backend.entity.StatutoryConfig;
-import com.hrms.backend.repository.ProfessionalTaxSlabRepository;
-import com.hrms.backend.repository.StatutoryConfigRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.util.List;
+import com.hrms.backend.entity.ProfessionalTaxSlab;
+import com.hrms.backend.entity.StatutoryConfig;
+import com.hrms.backend.repository.ProfessionalTaxSlabRepository;
+import com.hrms.backend.repository.StatutoryConfigRepository;
 
 @Component
 public class StatutoryRulesDataSeeder implements CommandLineRunner {

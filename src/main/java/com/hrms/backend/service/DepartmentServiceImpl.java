@@ -1,11 +1,13 @@
 package com.hrms.backend.service;
 
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+
 import com.hrms.backend.entity.Branch;
 import com.hrms.backend.entity.Department;
 import com.hrms.backend.repository.BranchRepository;
 import com.hrms.backend.repository.DepartmentRepository;
-import org.springframework.stereotype.Service;
-import java.util.List;
 
 @Service
 public class DepartmentServiceImpl implements DepartmentService {

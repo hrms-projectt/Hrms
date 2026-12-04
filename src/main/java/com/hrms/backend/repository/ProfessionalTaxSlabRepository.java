@@ -1,12 +1,13 @@
 package com.hrms.backend.repository;
 
-import com.hrms.backend.entity.ProfessionalTaxSlab;
+import java.time.LocalDate;
+import java.util.List;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.time.LocalDate;
-import java.util.List;
+import com.hrms.backend.entity.ProfessionalTaxSlab;
 
 public interface ProfessionalTaxSlabRepository extends JpaRepository<ProfessionalTaxSlab, Long> {
 

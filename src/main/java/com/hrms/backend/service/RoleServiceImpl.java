@@ -1,9 +1,11 @@
 package com.hrms.backend.service;
 
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+
 import com.hrms.backend.entity.Role;
 import com.hrms.backend.repository.RoleRepository;
-import org.springframework.stereotype.Service;
-import java.util.List;
 
 @Service
 public class RoleServiceImpl implements RoleService {

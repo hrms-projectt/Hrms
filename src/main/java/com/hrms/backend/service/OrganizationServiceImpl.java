@@ -1,9 +1,11 @@
 package com.hrms.backend.service;
 
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+
 import com.hrms.backend.entity.Organization;
 import com.hrms.backend.repository.OrganizationRepository;
-import org.springframework.stereotype.Service;
-import java.util.List;
 
 @Service
 public class OrganizationServiceImpl implements OrganizationService {

@@ -1,11 +1,13 @@
 package com.hrms.backend.service;
 
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+
 import com.hrms.backend.entity.Department;
 import com.hrms.backend.entity.Designation;
 import com.hrms.backend.repository.DepartmentRepository;
 import com.hrms.backend.repository.DesignationRepository;
-import org.springframework.stereotype.Service;
-import java.util.List;
 
 @Service
 public class DesignationServiceImpl implements DesignationService {

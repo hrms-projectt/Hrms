@@ -1,7 +1,11 @@
 
 package com.hrms.backend.integration;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
 
@@ -10,8 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import com.hrms.backend.config.StatutoryRulesDataSeeder;
-import com.hrms.backend.repository.StatutoryConfigRepository;
 import com.hrms.backend.repository.ProfessionalTaxSlabRepository;
+import com.hrms.backend.repository.StatutoryConfigRepository;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:hrms-v31;DB_CLOSE_DELAY=-1",

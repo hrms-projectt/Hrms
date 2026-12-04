@@ -1,4 +1,3 @@
-
 package com.hrms.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,12 +16,13 @@ import org.junit.jupiter.api.Test;
 
 import com.hrms.backend.entity.Attendance;
 import com.hrms.backend.entity.Employee;
+import com.hrms.backend.entity.Holiday;
 import com.hrms.backend.entity.LeaveRequest;
-
+import com.hrms.backend.entity.Organization;
 import com.hrms.backend.repository.AttendanceRepository;
 import com.hrms.backend.repository.EmployeeRepository;
-import com.hrms.backend.repository.LeaveRequestRepository;
 import com.hrms.backend.repository.HolidayRepository;
+import com.hrms.backend.repository.LeaveRequestRepository;
 
 class AttendanceLeaveDataServiceTest {
 
@@ -49,7 +49,6 @@ class AttendanceLeaveDataServiceTest {
                 employeeRepository
         );
 
-        // V-27: Added HolidayRepository mock
         leaveService = new LeaveDataService(
                 leaveRequestRepository,
                 employeeRepository,
@@ -190,7 +189,6 @@ class AttendanceLeaveDataServiceTest {
                 leaveService.getLopDaysForAllEmployees(
                         YearMonth.of(2026, 11));
 
-        // November 5 is counted only once.
         assertEquals(2.0, result.get(1L));
     }
 
@@ -220,7 +218,135 @@ class AttendanceLeaveDataServiceTest {
                 leaveService.getApprovedLeavesForAllEmployees(
                         YearMonth.of(2026, 11));
 
-        // Only November 1 and 2 belong to November.
         assertEquals(2.0, result.get(1L));
+    }
+
+    // Helper: Configure organization weekly offs
+    private void configureOrganization() {
+
+        Organization organization = mock(Organization.class);
+
+        when(employee.getOrganization()).thenReturn(organization);
+        when(organization.getId()).thenReturn(1L);
+
+        when(organization.getWeeklyOffDays())
+                .thenReturn("SATURDAY,SUNDAY");
+    }
+
+    // Test 6: Saturday Absence Excluded From LOP
+    @Test
+    void testWeeklyOffExcludedFromLop() {
+
+        configureOrganization();
+
+        Attendance saturdayAbsent = mock(Attendance.class);
+
+        when(saturdayAbsent.getEmployee()).thenReturn(employee);
+        when(saturdayAbsent.getStatus()).thenReturn("ABSENT");
+        when(saturdayAbsent.getAttendanceDate())
+                .thenReturn(LocalDate.of(2026, 11, 7));
+
+        Attendance mondayAbsent = mock(Attendance.class);
+
+        when(mondayAbsent.getEmployee()).thenReturn(employee);
+        when(mondayAbsent.getStatus()).thenReturn("ABSENT");
+        when(mondayAbsent.getAttendanceDate())
+                .thenReturn(LocalDate.of(2026, 11, 9));
+
+        when(attendanceRepository.findByAttendanceDateBetween(
+                LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 11, 30)))
+                .thenReturn(List.of(saturdayAbsent, mondayAbsent));
+
+        when(holidayRepository
+                .findByOrganization_IdAndHolidayDateBetweenAndActiveTrue(
+                        1L,
+                        LocalDate.of(2026, 11, 1),
+                        LocalDate.of(2026, 11, 30)))
+                .thenReturn(List.of());
+
+        Map<Long, Double> result =
+                leaveService.getLopDaysForAllEmployees(
+                        YearMonth.of(2026, 11));
+
+        // Saturday is excluded; Monday is counted.
+        assertEquals(1.0, result.get(1L));
+    }
+
+    // Test 7: Organization Holiday Excluded From LOP
+    @Test
+    void testOrganizationHolidayExcludedFromLop() {
+
+        configureOrganization();
+
+        Attendance holidayAbsent = mock(Attendance.class);
+
+        when(holidayAbsent.getEmployee()).thenReturn(employee);
+        when(holidayAbsent.getStatus()).thenReturn("ABSENT");
+        when(holidayAbsent.getAttendanceDate())
+                .thenReturn(LocalDate.of(2026, 11, 9));
+
+        Attendance workingDayAbsent = mock(Attendance.class);
+
+        when(workingDayAbsent.getEmployee()).thenReturn(employee);
+        when(workingDayAbsent.getStatus()).thenReturn("ABSENT");
+        when(workingDayAbsent.getAttendanceDate())
+                .thenReturn(LocalDate.of(2026, 11, 10));
+
+        when(attendanceRepository.findByAttendanceDateBetween(
+                LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 11, 30)))
+                .thenReturn(List.of(holidayAbsent, workingDayAbsent));
+
+        Holiday holiday = mock(Holiday.class);
+
+        when(holiday.getHolidayDate())
+                .thenReturn(LocalDate.of(2026, 11, 9));
+
+        when(holidayRepository
+                .findByOrganization_IdAndHolidayDateBetweenAndActiveTrue(
+                        1L,
+                        LocalDate.of(2026, 11, 1),
+                        LocalDate.of(2026, 11, 30)))
+                .thenReturn(List.of(holiday));
+
+        Map<Long, Double> result =
+                leaveService.getLopDaysForAllEmployees(
+                        YearMonth.of(2026, 11));
+
+        // November 9 is a holiday; November 10 is counted.
+        assertEquals(1.0, result.get(1L));
+    }
+
+    // Test 8: Normal Working-Day Absence Counted As LOP
+    @Test
+    void testWorkingDayAbsenceCountedAsLop() {
+
+        configureOrganization();
+
+        Attendance absent = mock(Attendance.class);
+
+        when(absent.getEmployee()).thenReturn(employee);
+        when(absent.getStatus()).thenReturn("ABSENT");
+        when(absent.getAttendanceDate())
+                .thenReturn(LocalDate.of(2026, 11, 10));
+
+        when(attendanceRepository.findByAttendanceDateBetween(
+                LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 11, 30)))
+                .thenReturn(List.of(absent));
+
+        when(holidayRepository
+                .findByOrganization_IdAndHolidayDateBetweenAndActiveTrue(
+                        1L,
+                        LocalDate.of(2026, 11, 1),
+                        LocalDate.of(2026, 11, 30)))
+                .thenReturn(List.of());
+
+        Map<Long, Double> result =
+                leaveService.getLopDaysForAllEmployees(
+                        YearMonth.of(2026, 11));
+
+        assertEquals(1.0, result.get(1L));
     }
 }
