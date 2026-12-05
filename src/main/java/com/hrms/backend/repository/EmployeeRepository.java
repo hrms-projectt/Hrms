@@ -1,3 +1,4 @@
+
 package com.hrms.backend.repository;
 
 import java.util.List;
@@ -13,4 +14,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     Optional<Employee> findFirstByEmailIgnoreCase(String email);
 
+    boolean existsByDepartmentIgnoreCase(String department);
+
+    boolean existsByDesignationIgnoreCase(String designation);
 }

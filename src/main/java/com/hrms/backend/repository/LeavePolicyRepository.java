@@ -10,5 +10,6 @@ import com.hrms.backend.entity.LeavePolicy;
 @Repository
 public interface LeavePolicyRepository extends JpaRepository<LeavePolicy, Long> {
     boolean existsByLeaveTypeIgnoreCase(String leaveType);
+    boolean existsByLeaveTypeIgnoreCaseAndIdNot(String leaveType, Long id);
     Optional<LeavePolicy> findByLeaveTypeIgnoreCase(String leaveType);
 }
