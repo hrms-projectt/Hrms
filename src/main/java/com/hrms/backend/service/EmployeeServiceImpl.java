@@ -1,3 +1,4 @@
+
 package com.hrms.backend.service;
 
 import com.hrms.backend.audit.Audit;
@@ -7,9 +8,11 @@ import com.hrms.backend.entity.Organization;
 import com.hrms.backend.repository.AuditLogRepository;
 import com.hrms.backend.repository.EmployeeRepository;
 import com.hrms.backend.repository.OrganizationRepository;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -37,13 +40,21 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional
     @Audit(entityType = AUDIT_ENTITY_TYPE)
     public Employee saveEmployee(Employee employee) {
-        if (employee.getOrganization() != null && employee.getOrganization().getId() != null) {
+        if (employee.getOrganization() != null
+                && employee.getOrganization().getId() != null) {
             Organization org = organizationRepository.findById(employee.getOrganization().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Organization not found"));
             employee.setOrganization(org);
         }
+
         Employee saved = employeeRepository.save(employee);
-        recordAudit("EMPLOYEE_CREATED", saved.getId(), "Created employee " + saved.getEmployeeCode(), null, snapshot(saved));
+        recordAudit(
+                "EMPLOYEE_CREATED",
+                saved.getId(),
+                "Created employee " + saved.getEmployeeCode(),
+                null,
+                snapshot(saved)
+        );
         return saved;
     }
 
@@ -59,8 +70,10 @@ public class EmployeeServiceImpl implements EmployeeService {
         String query = normalize(search);
 
         return employeeRepository.findAll().stream()
-                .filter(e -> deptFilter == null || deptFilter.equals(normalize(e.getDepartment())))
-                .filter(e -> statusFilter == null || statusFilter.equals(normalize(e.getStatus())))
+                .filter(e -> deptFilter == null
+                        || deptFilter.equals(normalize(e.getDepartment())))
+                .filter(e -> statusFilter == null
+                        || statusFilter.equals(normalize(e.getStatus())))
                 .filter(e -> query == null || matchesSearch(e, query))
                 .toList();
     }
@@ -112,7 +125,13 @@ public class EmployeeServiceImpl implements EmployeeService {
         if (updates.getResumeS3Url() != null) existing.setResumeS3Url(updates.getResumeS3Url());
 
         Employee saved = employeeRepository.save(existing);
-        recordAudit("EMPLOYEE_UPDATED", saved.getId(), "Updated employee " + saved.getEmployeeCode(), before, snapshot(saved));
+        recordAudit(
+                "EMPLOYEE_UPDATED",
+                saved.getId(),
+                "Updated employee " + saved.getEmployeeCode(),
+                before,
+                snapshot(saved)
+        );
         return saved;
     }
 
@@ -121,11 +140,12 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Audit(entityType = AUDIT_ENTITY_TYPE)
     public Employee updateSelfProfile(String email, Employee updates) {
         Employee existing = employeeRepository.findFirstByEmailIgnoreCase(email)
-                .orElseThrow(() -> new IllegalArgumentException("Employee profile not found for " + email));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Employee profile not found for " + email));
 
         String before = snapshot(existing);
 
-        // Self-service editable fields only (T-42): employment/statutory fields stay read-only
+        // Self-service editable fields only (T-42).
         if (updates.getPhone() != null) existing.setPhone(updates.getPhone());
         if (updates.getAddress() != null) existing.setAddress(updates.getAddress());
         if (updates.getEmergencyContactName() != null) existing.setEmergencyContactName(updates.getEmergencyContactName());
@@ -135,17 +155,31 @@ public class EmployeeServiceImpl implements EmployeeService {
         if (updates.getIfscCode() != null) existing.setIfscCode(updates.getIfscCode());
 
         Employee saved = employeeRepository.save(existing);
-        recordAudit("EMPLOYEE_SELF_PROFILE_UPDATED", saved.getId(),
-                "Employee self-updated profile " + saved.getEmployeeCode(), before, snapshot(saved));
+        recordAudit(
+                "EMPLOYEE_SELF_PROFILE_UPDATED",
+                saved.getId(),
+                "Employee self-updated profile " + saved.getEmployeeCode(),
+                before,
+                snapshot(saved)
+        );
         return saved;
     }
 
     @Override
     public List<AuditLog> getEmployeeAuditLogs(Long employeeId) {
-        return auditLogRepository.findByEntityTypeAndEntityIdOrderByTimestampDesc(AUDIT_ENTITY_TYPE, employeeId);
+        return auditLogRepository.findByEntityTypeAndEntityIdOrderByTimestampDesc(
+                AUDIT_ENTITY_TYPE,
+                employeeId
+        );
     }
 
-    private void recordAudit(String action, Long entityId, String details, String previousValue, String newValue) {
+    private void recordAudit(
+            String action,
+            Long entityId,
+            String details,
+            String previousValue,
+            String newValue) {
+
         AuditLog log = new AuditLog(
                 action,
                 AUDIT_ENTITY_TYPE,
@@ -155,24 +189,36 @@ public class EmployeeServiceImpl implements EmployeeService {
                 truncate(previousValue, 500),
                 truncate(newValue, 500)
         );
+
         auditLogRepository.save(log);
     }
 
     private String resolveCurrentUser() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getName())) {
+
+        if (auth == null || !auth.isAuthenticated()
+                || "anonymousUser".equals(auth.getName())) {
             return "SYSTEM";
         }
+
         return auth.getName();
     }
 
     private String snapshot(Employee e) {
         return String.format(
                 "code=%s,name=%s %s,email=%s,phone=%s,dept=%s,desig=%s,status=%s,pan=%s,uan=%s,bank=%s/%s",
-                safe(e.getEmployeeCode()), safe(e.getFirstName()), safe(e.getLastName()),
-                safe(e.getEmail()), safe(e.getPhone()), safe(e.getDepartment()),
-                safe(e.getDesignation()), safe(e.getStatus()), safe(e.getPanNumber()),
-                safe(e.getUanNumber()), safe(e.getBankName()), safe(e.getIfscCode())
+                safe(e.getEmployeeCode()),
+                safe(e.getFirstName()),
+                safe(e.getLastName()),
+                safe(e.getEmail()),
+                safe(e.getPhone()),
+                safe(e.getDepartment()),
+                safe(e.getDesignation()),
+                safe(e.getStatus()),
+                safe(e.getPanNumber()),
+                safe(e.getUanNumber()),
+                safe(e.getBankName()),
+                safe(e.getIfscCode())
         );
     }
 
@@ -190,7 +236,9 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     private String normalize(String value) {
-        return (value == null || value.isBlank()) ? null : value.trim().toLowerCase(Locale.ROOT);
+        return (value == null || value.isBlank())
+                ? null
+                : value.trim().toLowerCase(Locale.ROOT);
     }
 
     private String safe(String value) {
@@ -198,7 +246,9 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     private String truncate(String value, int maxLen) {
-        if (value == null || value.length() <= maxLen) return value;
+        if (value == null || value.length() <= maxLen) {
+            return value;
+        }
         return value.substring(0, maxLen);
     }
 }

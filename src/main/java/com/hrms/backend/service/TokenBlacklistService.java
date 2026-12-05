@@ -1,8 +1,9 @@
 package com.hrms.backend.service;
 
+import org.springframework.stereotype.Service;
+
 import com.hrms.backend.entity.TokenBlacklist;
 import com.hrms.backend.repository.TokenBlacklistRepository;
-import org.springframework.stereotype.Service;
 
 @Service
 public class TokenBlacklistService {

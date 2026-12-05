@@ -1,7 +1,8 @@
 package com.hrms.backend.service;
 
-import com.hrms.backend.entity.Designation;
 import java.util.List;
+
+import com.hrms.backend.entity.Designation;
 
 public interface DesignationService {
     Designation saveDesignation(Designation designation);

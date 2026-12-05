@@ -1,7 +1,14 @@
+
 package com.hrms.backend.entity;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
-import jakarta.persistence.*;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "leave_policies")
@@ -31,13 +38,34 @@ public class LeavePolicy {
         this.carryForwardAllowed = carryForwardAllowed != null ? carryForwardAllowed : false;
     }
 
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-    public String getLeaveType() { return leaveType; }
-    public void setLeaveType(String leaveType) { this.leaveType = leaveType; }
-    public Integer getAnnualQuota() { return annualQuota; }
-    public void setAnnualQuota(Integer annualQuota) { this.annualQuota = annualQuota; }
-    public Boolean getCarryForwardAllowed() { return carryForwardAllowed; }
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getLeaveType() {
+        return leaveType;
+    }
+
+    public void setLeaveType(String leaveType) {
+        this.leaveType = leaveType;
+    }
+
+    public Integer getAnnualQuota() {
+        return annualQuota;
+    }
+
+    public void setAnnualQuota(Integer annualQuota) {
+        this.annualQuota = annualQuota;
+    }
+
+    public Boolean getCarryForwardAllowed() {
+        return carryForwardAllowed;
+    }
+
     public void setCarryForwardAllowed(Boolean carryForwardAllowed) {
         this.carryForwardAllowed = carryForwardAllowed != null ? carryForwardAllowed : false;
     }

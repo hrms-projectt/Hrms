@@ -125,6 +125,11 @@
 		<dependency>
 		    <groupId>org.flywaydb</groupId>
 		    <artifactId>flyway-database-postgresql</artifactId>
+		</dependency>	
+		<dependency>
+		    <groupId>org.apache.poi</groupId>
+		    <artifactId>poi-ooxml</artifactId>
+		    <version>5.4.1</version>
 		</dependency>
 	<!-- Sentry Error Reporting (Core SDK - enabled only when SENTRY_DSN is set) -->
 <dependency>
